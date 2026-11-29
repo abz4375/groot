@@ -124,6 +124,84 @@ class RunResult(BaseModel):
     metadata: dict[str, Any] | None = None
 
 
+class TerminalCreateRequest(BaseModel):
+    """Spawn a long-lived interactive ``agy`` session on a PTY."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    workdir: str | None = Field(
+        default=None,
+        description="Absolute, or relative to `WORKSPACE_ROOT`. Must stay inside the workspace.",
+    )
+    cols: int = Field(default=120, ge=20, le=500, description="Initial terminal width.")
+    rows: int = Field(default=36, ge=5, le=200, description="Initial terminal height.")
+    model: str | None = Field(default=None, description="Model slug passed to `agy --model`.")
+    agent: str | None = Field(default=None, description="Named agent passed to `agy --agent`.")
+    mode: Literal["accept-edits", "auto", "plan"] | None = Field(
+        default=None, description="Agent execution mode."
+    )
+
+
+class TerminalSessionResponse(BaseModel):
+    session_id: str
+    state: str
+    pid: int
+    created_at: str
+    workdir: str
+    command: list[str]
+    cols: int
+    rows: int
+    websocket_path: str
+    input_path: str
+    status_path: str
+
+
+class TerminalStatusResponse(BaseModel):
+    session_id: str
+    state: str
+    pid: int
+    exit_code: int | None
+    cols: int
+    rows: int
+    bytes_in: int
+    bytes_out: int
+    subscribers: int
+    dropped_chunks: int
+    created_at: str
+    command: list[str]
+    workdir: str
+
+
+class TerminalListResponse(BaseModel):
+    sessions: list[TerminalStatusResponse]
+
+
+class TerminalInputRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    data: str = Field(
+        min_length=1,
+        max_length=100_000,
+        description="UTF-8 text written verbatim to the PTY. Use `\\r` for Enter.",
+    )
+
+
+class TerminalResizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cols: int = Field(ge=20, le=500)
+    rows: int = Field(ge=5, le=200)
+
+
+class TerminalActionResponse(BaseModel):
+    session_id: str
+    ok: bool = True
+    bytes_written: int | None = None
+    cols: int | None = None
+    rows: int | None = None
+    state: str = "deleted"
+
+
 class AuthStatus(BaseModel):
     authenticated: bool
     token_present: bool
@@ -134,6 +212,36 @@ class AuthStatus(BaseModel):
     agy_home_exists: bool
     files: list[str] = Field(default_factory=list)
     hint: str | None = None
+
+
+class LoginStartResponse(BaseModel):
+    session_id: str
+    login_url: str
+    expires_at: str
+    state: str = "awaiting_code"
+    instructions: str
+
+
+class LoginCompleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=4096, description="Code shown after approving the login URL.")
+
+
+class LoginCompleteResponse(BaseModel):
+    session_id: str
+    authenticated: bool
+    token_path: str
+    message: str
+
+
+class LoginStatusResponse(BaseModel):
+    session_id: str
+    state: str
+    login_url: str | None = None
+    authenticated: bool
+    expires_at: str
+    error: str | None = None
 
 
 class ModelEntry(BaseModel):

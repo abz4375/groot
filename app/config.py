@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     strip_ansi: bool = True
     heartbeat_seconds: float = 15.0
 
+    # --- interactive terminal ---------------------------------------------
+    max_terminal_sessions: int = 4
+    terminal_scrollback_kb: int = 512
+
     @field_validator("max_concurrency")
     @classmethod
     def _at_least_one(cls, value: int) -> int:
@@ -74,6 +78,13 @@ class Settings(BaseSettings):
     def _positive_timeout(cls, value: int) -> int:
         if value < 1:
             raise ValueError("timeouts must be >= 1 second")
+        return value
+
+    @field_validator("max_terminal_sessions", "terminal_scrollback_kb")
+    @classmethod
+    def _positive_terminal_limit(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("terminal limits must be >= 1")
         return value
 
     @field_validator("queue_wait_seconds", "heartbeat_seconds")

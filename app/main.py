@@ -10,19 +10,23 @@ import logging
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import __version__, agy
 from .config import get_settings
 from .errors import ApiError, error_body
+from .login import login_manager
 from .routes import router
+from .terminal import terminal_manager
 
 logger = logging.getLogger("groot")
 
@@ -107,6 +111,8 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    await terminal_manager.shutdown()
+    await login_manager.shutdown()
     logger.info("groot-agy-api stopping")
 
 
@@ -129,7 +135,7 @@ def create_app() -> FastAPI:
             CORSMiddleware,
             allow_origins=settings.cors_origin_list,
             allow_credentials=False,
-            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "X-Request-Id"],
             expose_headers=["X-Request-Id"],
         )
@@ -168,6 +174,16 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(router)
+
+    # Self-contained dummy console (static HTML/CSS/JS, no build step).
+    ui_dir = Path(__file__).resolve().parent.parent / "ui"
+    if ui_dir.is_dir():
+        app.mount("/ui", StaticFiles(directory=ui_dir, html=True), name="ui")
+
+        @app.get("/", include_in_schema=False)
+        async def console_root() -> RedirectResponse:
+            return RedirectResponse(url="/ui/")
+
     return app
 
 

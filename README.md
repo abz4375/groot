@@ -46,6 +46,33 @@ curl -s http://localhost:8000/v1/runs \
   -d '{"prompt": "Explain what this repository does in two sentences."}'
 ```
 
+### Web console (dummy UI)
+
+Open `http://localhost:8000/` — it redirects to `/ui/`, a self-contained
+HTML/CSS/JS console (no build step, no CDN). It calls the real API at the base
+URL you enter, so you can exercise every endpoint from the browser:
+
+- **Connection** — base URL + optional bearer token (stored only in the browser).
+- **Probes** — `/healthz`, `/readyz`.
+- **Introspection** — `/v1/info`, `/v1/auth/status`, `/v1/models`, `/v1/agents`;
+  models and agents automatically populate the run form dropdowns.
+- **Run a prompt** — buffered (`POST /v1/runs`) or streaming
+  (`POST /v1/runs/stream`, SSE or NDJSON) with all request fields exposed under
+  *Advanced options*, plus a Stop button that aborts the stream.
+- **Live terminal** — starts one long-lived interactive `agy` process on a real
+  PTY (`POST /v1/terminal/sessions`) and streams its raw output into a local
+  xterm.js over `WS /v1/terminal/{session_id}/ws`. Type in the black box or use
+  `POST .../input`; both write into the same terminal. Resize, status and stop
+  controls are included. xterm.js is vendored under `ui/vendor/`, so there is no
+  CDN dependency.
+- **📖 Guide** — an in-app, step-by-step walkthrough: start the API, log in once,
+  connect the console, read probes, pick models/agents, run prompts, use
+  advanced options, stream live events, continue conversations and fix common
+  errors. Each step has a "Go to…" shortcut into the relevant console section.
+
+The console is mounted only when the `ui/` directory exists next to `app/`.
+The Docker image copies it in, so it is available in the container too.
+
 ---
 
 ## 2. Configuration
@@ -67,6 +94,8 @@ Everything is environment-driven (`.env` is read by both Compose and the app).
 | `AGY_BIN` | `agy` | Path/name of the CLI. |
 | `AGY_HOME` | `$HOME/.gemini/antigravity-cli` | Credential directory. |
 | `AGY_ENV` | `{}` | JSON object of extra env vars for every `agy` process. |
+| `MAX_TERMINAL_SESSIONS` | `4` | Maximum simultaneous live PTY sessions (`429` beyond this). |
+| `TERMINAL_SCROLLBACK_KB` | `512` | Replay buffer sent to a viewer when it (re)connects to a terminal. |
 | `LOG_LEVEL` | `INFO` | Standard logging level. |
 
 Anything `agy` itself reads (`GEMINI_API_KEY`, proxies, `AGY_ADC_AUTH`, …) is
@@ -102,6 +131,35 @@ in; `/readyz` is the gate for load balancers.
 | `GET /v1/auth/status` | Is agy logged in? Never returns token contents. |
 | `GET /v1/models` | Parsed `agy models` output (cached, `MODELS_CACHE_TTL_SECONDS`). |
 | `GET /v1/agents` | Parsed `agy agents` output (cached). |
+
+### OAuth login routes
+
+These drive `agy` through a PTY so its full-screen TUI can print the Google
+sign-in URL and stay alive long enough for the PKCE code exchange. They only
+work on a POSIX host (Docker/Linux/WSL); the bare Windows host returns `501`.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /v1/auth/login?force=true` | Start a login, return `{session_id, login_url, expires_at}`. |
+| `POST /v1/auth/login/{session_id}/complete` | Submit the code from the browser redirect: `{"code": "..."}`. |
+| `GET /v1/auth/login/{session_id}` | Inspect a pending login session. |
+| `DELETE /v1/auth/login/{session_id}` | Cancel a pending login. |
+
+```bash
+# 1. ask the API for the sign-in URL
+curl -s -X POST 'http://localhost:8000/v1/auth/login?force=true' \
+  -H "Authorization: Bearer $API_BEARER_TOKEN"
+# {"session_id":"login_...","login_url":"https://accounts.google.com/...","expires_at":"..."}
+
+# 2. open login_url in a browser, approve, then paste the code it shows
+curl -s -X POST 'http://localhost:8000/v1/auth/login/login_.../complete' \
+  -H "Authorization: Bearer $API_BEARER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"code": "..."}'
+```
+
+For a one-off interactive login you can still use `./scripts/login.sh`. The
+routes exist so a client can obtain the URL without a local TTY.
 
 ### `POST /v1/runs` — buffered
 
@@ -195,6 +253,47 @@ Event names: `run` (synthetic, first), `init`, `step_update`, `result`
 Disconnecting the client terminates the whole `agy` process group — nothing is
 left running.
 
+### Persistent terminal (PTY)
+
+Unlike `/v1/runs`, this keeps one interactive `agy` process alive across many
+requests. The PTY master is the single source of truth: HTTP writes and browser
+keystrokes go into it, and every viewer reads the same byte stream over a
+WebSocket. This is a *screen*, not a structured API — parse `/v1/runs` if you
+need machine-readable results.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /v1/terminal/sessions` | Spawn `agy --dangerously-skip-permissions` on a PTY. Body: `workdir`, `cols`, `rows`, `model`, `agent`, `mode`. |
+| `GET /v1/terminal/sessions` | List live sessions and byte counters. |
+| `GET /v1/terminal/sessions/{id}` | Inspect one session (pid, state, size, bytes, exit code). |
+| `WS /v1/terminal/{id}/ws` | Stream raw PTY output; send raw keystrokes back. `?token=` works when bearer auth is on. |
+| `POST /v1/terminal/{id}/input` | Write UTF-8 bytes (`{"data": "hi\\r"}`). |
+| `POST /v1/terminal/{id}/resize` | `{"cols": 120, "rows": 36}` → real `SIGWINCH`. |
+| `DELETE /v1/terminal/{id}` | Terminate the process group and close the PTY. |
+
+```bash
+# start
+curl -s -X POST http://localhost:8000/v1/terminal/sessions \
+  -H "Authorization: Bearer $API_BEARER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"cols": 120, "rows": 36}'
+# {"session_id":"term_...","websocket_path":"/v1/terminal/term_.../ws", ...}
+
+# type into it (CR = Enter)
+curl -s -X POST http://localhost:8000/v1/terminal/term_.../input \
+  -H "Authorization: Bearer $API_BEARER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"data": "list the files\r"}'
+
+# watch it: wscat -c "ws://localhost:8000/v1/terminal/term_.../ws?token=$API_BEARER_TOKEN"
+```
+
+A late viewer first receives the most recent `TERMINAL_SCROLLBACK_KB` of output
+so it can rebuild the screen; if it falls behind further, the socket is closed
+so a reconnect gets a clean replay. The session lives in the API process: a
+page reload keeps it, a container restart does not. Sessions need a POSIX PTY —
+the bare Windows host returns `501`; run the API in Docker (or WSL).
+
 ---
 
 ## 4. How the login stays persisted
@@ -258,13 +357,18 @@ Add the bind mount in `docker-compose.yml`. Every run inherits the env vars.
 ```
 app/
   main.py       FastAPI factory, pure-ASGI request-id middleware, error handlers
-  routes.py     HTTP surface (probes, introspection, buffered + streaming runs)
+  routes.py     HTTP surface (probes, introspection, runs, login, PTY terminal)
   agy.py        argv builder, process supervision, NDJSON parsing, auth probing
+  login.py      PTY-driven OAuth login sessions (URL extraction + code exchange)
+  terminal.py   long-lived PTY sessions, read pump, fan-out to WebSocket viewers
   models.py     Pydantic request/response schemas
   workspace.py  path sandboxing (symlink-safe containment in WORKSPACE_ROOT)
   auth.py       bearer-token dependency
   config.py     pydantic-settings
   errors.py     ApiError + error envelope
+ui/
+  index.html    self-contained console (guide, API forms, xterm.js terminal)
+  vendor/       xterm.js + FitAddon (local, no CDN)
 scripts/
   login.sh, login.ps1   interactive agy login against the shared volume
   status.sh             print /v1/auth/status
@@ -284,6 +388,12 @@ docker-compose.yml      volume wiring + healthcheck
 - `--dangerously-skip-permissions` is exposed as `skip_permissions` but off by
   default. Enable it only in a throwaway sandbox: the agent can then edit any
   file in the workspace and run shell commands.
+- Live terminal sessions always run with `--dangerously-skip-permissions`.
+  Anyone who can reach the session's input channel (HTTP or WebSocket) has
+  shell-level access inside the container. Keep `API_BEARER_TOKEN` set, bind the
+  API to a private network, and never expose the terminal WebSocket publicly.
+  WebSocket clients authenticate with `?token=` because browsers cannot set an
+  `Authorization` header.
 - Set `API_BEARER_TOKEN` before exposing the port beyond localhost. Startup
   logs a warning when it is empty.
 - Prompts are passed as argv, not through a shell — no shell injection surface.

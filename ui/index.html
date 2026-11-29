@@ -1,0 +1,1914 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>groot · agy API Console</title>
+  <link rel="stylesheet" href="vendor/xterm.css" />
+  <style>
+    :root {
+      --bg: #0a0f1d;
+      --bg-soft: #0d1425;
+      --panel: #131b2e;
+      --panel-2: #182238;
+      --border: #27334f;
+      --border-soft: #202b43;
+      --text: #e8edf9;
+      --muted: #96a4c2;
+      --faint: #6d7c9b;
+      --accent: #7c8cff;
+      --accent-2: #ab8cff;
+      --green: #3ddc97;
+      --amber: #ffb454;
+      --red: #ff6f7d;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(900px 420px at 12% -8%, rgba(124, 140, 255, .16), transparent 65%),
+        radial-gradient(760px 360px at 92% -12%, rgba(171, 140, 255, .12), transparent 65%),
+        var(--bg);
+      line-height: 1.55;
+    }
+
+    a { color: var(--accent); }
+
+    button, input, select, textarea { font: inherit; }
+
+    button { cursor: pointer; }
+
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* ---------- top bar ---------- */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 24px;
+      background: rgba(10, 15, 29, .86);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      flex: none;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #0a0f1d;
+      font-weight: 800;
+      font-size: 20px;
+      box-shadow: 0 6px 20px rgba(124, 140, 255, .3);
+    }
+
+    .brand-name { font-weight: 750; letter-spacing: -.02em; font-size: 17px; line-height: 1.1; }
+    .brand-sub { color: var(--faint); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+
+    .top-spacer { flex: 1; }
+
+    .chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+    .chip.ok { color: var(--green); border-color: rgba(61, 220, 151, .35); }
+    .chip.ok .dot { background: var(--green); box-shadow: 0 0 8px rgba(61, 220, 151, .6); }
+    .chip.bad { color: var(--red); border-color: rgba(255, 111, 125, .35); }
+    .chip.bad .dot { background: var(--red); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 15px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+    .btn-primary {
+      border-color: transparent;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #0b1020;
+      box-shadow: 0 6px 18px rgba(124, 140, 255, .25);
+    }
+
+    .btn-guide {
+      border-color: rgba(255, 180, 84, .5);
+      background: rgba(255, 180, 84, .1);
+      color: var(--amber);
+    }
+    .btn-guide:hover { border-color: var(--amber); background: rgba(255, 180, 84, .16); }
+
+    .btn-ghost { background: transparent; }
+    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+    .btn-danger { border-color: rgba(255, 111, 125, .45); color: var(--red); background: rgba(255, 111, 125, .08); }
+
+    /* ---------- layout ---------- */
+    .shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: grid;
+      grid-template-columns: 216px minmax(0, 1fr);
+      gap: 26px;
+      align-items: start;
+    }
+
+    .sidebar { position: sticky; top: 88px; }
+
+    .nav-title {
+      color: var(--faint);
+      font-size: 11px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      margin: 0 0 10px 10px;
+    }
+
+    .nav { display: flex; flex-direction: column; gap: 3px; }
+
+    .nav a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 550;
+      border: 1px solid transparent;
+    }
+
+    .nav a:hover { background: var(--panel); color: var(--text); }
+    .nav a.active { background: var(--panel-2); color: var(--text); border-color: var(--border); }
+    .nav a .ico { width: 18px; text-align: center; opacity: .9; }
+    .nav a.guide-link { color: var(--amber); }
+
+    .side-note {
+      margin-top: 18px;
+      padding: 12px;
+      border: 1px dashed var(--border);
+      border-radius: 11px;
+      color: var(--faint);
+      font-size: 12px;
+    }
+
+    .content { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+    .panel {
+      background: linear-gradient(180deg, var(--panel), var(--bg-soft));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: 0 10px 34px rgba(0, 0, 0, .16);
+      scroll-margin-top: 96px;
+    }
+
+    .panel-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+    .panel-icon {
+      display: grid; place-items: center; width: 34px; height: 34px; flex: none;
+      border-radius: 9px; background: rgba(124, 140, 255, .12);
+      border: 1px solid rgba(124, 140, 255, .25); font-size: 16px;
+    }
+    .panel-title { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+    .panel-desc { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .panel-head .spacer { flex: 1; }
+
+    /* ---------- forms ---------- */
+    .grid { display: grid; gap: 14px; }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    label.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .label-row { display: flex; align-items: center; gap: 8px; }
+    .field-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .hint { font-size: 11px; color: var(--faint); }
+
+    input[type="text"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #0c1222;
+      color: var(--text);
+      font-size: 13px;
+      transition: border-color .12s ease, box-shadow .12s ease;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(124, 140, 255, .14);
+    }
+
+    textarea { resize: vertical; min-height: 76px; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; }
+    textarea#prompt { min-height: 112px; }
+    input::placeholder, textarea::placeholder { color: #5c6a87; }
+
+    .check {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 12.5px; color: var(--muted); cursor: pointer;
+    }
+    .check input { accent-color: var(--accent); width: 15px; height: 15px; }
+
+    .row-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-top: 14px; }
+
+    .endpoint {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-family: var(--mono); font-size: 11.5px; color: var(--faint);
+    }
+    .method {
+      padding: 2px 6px; border-radius: 5px; font-size: 10px; font-weight: 800; letter-spacing: .04em;
+      background: rgba(61, 220, 151, .13); color: var(--green);
+    }
+    .method.post { background: rgba(124, 140, 255, .14); color: var(--accent); }
+
+    details.advanced {
+      margin-top: 14px; border: 1px solid var(--border-soft); border-radius: 10px; background: rgba(8, 13, 25, .5);
+    }
+    details.advanced > summary {
+      cursor: pointer; padding: 10px 13px; font-size: 12.5px; font-weight: 600; color: var(--muted);
+      list-style: none; display: flex; align-items: center; gap: 8px;
+    }
+    details.advanced > summary::-webkit-details-marker { display: none; }
+    details.advanced > summary::before { content: "▸"; color: var(--accent); }
+    details.advanced[open] > summary::before { content: "▾"; }
+    .advanced-body { padding: 4px 13px 15px; }
+
+    .segmented { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid var(--border); border-radius: 10px; background: #0c1222; }
+    .segmented button {
+      border: 0; background: transparent; color: var(--muted); padding: 6px 12px;
+      border-radius: 7px; font-size: 12px; font-weight: 600;
+    }
+    .segmented button.active { background: var(--panel-2); color: var(--text); box-shadow: 0 1px 5px rgba(0,0,0,.3); }
+
+    .quick-prompts { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
+    .quick-prompts button {
+      border: 1px solid var(--border); background: rgba(124, 140, 255, .07); color: var(--muted);
+      border-radius: 999px; padding: 4px 10px; font-size: 11.5px;
+    }
+    .quick-prompts button:hover { color: var(--text); border-color: var(--accent); }
+
+    /* ---------- results ---------- */
+    .result-wrap { margin-top: 14px; }
+    .result-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+    .result-label { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); font-weight: 700; }
+    .result-status { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+    .result-status.ok { color: var(--green); }
+    .result-status.bad { color: var(--red); }
+
+    pre.result {
+      margin: 0;
+      max-height: 320px;
+      overflow: auto;
+      padding: 13px 15px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: #080d19;
+      color: #c9d6f5;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 46px;
+    }
+    pre.result:empty::before { content: "No response yet — click a button above."; color: #4f5d79; }
+
+    .answer {
+      margin-top: 12px; padding: 14px 15px; border-radius: 10px;
+      border: 1px solid rgba(124, 140, 255, .25); background: rgba(124, 140, 255, .06);
+      font-size: 13.5px; white-space: pre-wrap; word-break: break-word; display: none;
+    }
+    .answer.show { display: block; }
+    .answer-title { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); font-weight: 700; margin-bottom: 7px; }
+
+    .events {
+      margin-top: 12px; max-height: 200px; overflow: auto; display: none;
+      padding: 11px 13px; border-radius: 10px; border: 1px solid var(--border-soft); background: #080d19;
+      font-family: var(--mono); font-size: 11.5px;
+    }
+    .events.show { display: block; }
+    .event-line { display: flex; gap: 9px; padding: 3px 0; border-bottom: 1px solid rgba(39, 51, 79, .5); }
+    .event-line:last-child { border-bottom: 0; }
+    .event-name { color: var(--accent-2); min-width: 104px; }
+    .event-data { color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+    .event-name.evt-result, .event-name.evt-end { color: var(--green); }
+    .event-name.evt-error { color: var(--red); }
+
+    .mini-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .mini-card { padding: 13px; border: 1px solid var(--border-soft); border-radius: 11px; background: rgba(8, 13, 25, .4); }
+    .mini-card h4 { margin: 0 0 4px; font-size: 13px; }
+    .mini-card p { margin: 0 0 10px; color: var(--faint); font-size: 11.5px; }
+    .mini-card pre.result { max-height: 190px; font-size: 11px; }
+
+    .footer { text-align: center; color: var(--faint); font-size: 12px; padding: 0 24px 32px; }
+
+    .spinner {
+      width: 12px; height: 12px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,.3); border-top-color: currentColor;
+      animation: spin .7s linear infinite; display: none;
+    }
+    .loading .spinner { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ---------- guide modal ---------- */
+    .modal[hidden] { display: none; }
+    .modal {
+      position: fixed; inset: 0; z-index: 50;
+      display: grid; place-items: center;
+      padding: 22px;
+      background: rgba(4, 7, 15, .76);
+      backdrop-filter: blur(5px);
+    }
+    .modal-card {
+      width: min(1000px, 100%);
+      max-height: min(88vh, 900px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: linear-gradient(180deg, #151d31, #0d1425);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, .55);
+    }
+    .modal-head {
+      display: flex; align-items: center; gap: 12px;
+      padding: 18px 22px; border-bottom: 1px solid var(--border-soft);
+    }
+    .modal-head h2 { margin: 0; font-size: 18px; }
+    .modal-head p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+    .modal-head .spacer { flex: 1; }
+    .icon-btn {
+      width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--muted); font-size: 18px; line-height: 1;
+    }
+    .icon-btn:hover { color: var(--text); border-color: var(--accent); }
+
+    .modal-body { display: grid; grid-template-columns: 190px minmax(0, 1fr); min-height: 0; flex: 1; }
+    .guide-toc { padding: 16px 12px; border-right: 1px solid var(--border-soft); overflow: auto; }
+    .guide-toc a {
+      display: block; padding: 7px 10px; border-radius: 8px; color: var(--muted);
+      text-decoration: none; font-size: 12.5px;
+    }
+    .guide-toc a:hover { background: var(--panel-2); color: var(--text); }
+    .guide-toc .toc-num { color: var(--faint); font-family: var(--mono); font-size: 11px; margin-right: 7px; }
+
+    .guide-scroll { padding: 20px 26px 30px; overflow: auto; min-height: 0; }
+    .guide-step { scroll-margin-top: 12px; padding: 0 0 20px; margin: 0 0 20px; border-bottom: 1px solid var(--border-soft); }
+    .guide-step:last-child { border-bottom: 0; margin-bottom: 0; }
+    .guide-step h3 { margin: 0 0 8px; font-size: 15px; display: flex; align-items: center; gap: 9px; }
+    .guide-step h3 .num {
+      display: grid; place-items: center; width: 24px; height: 24px; flex: none;
+      border-radius: 7px; background: rgba(124, 140, 255, .15); color: var(--accent);
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+    }
+    .guide-step p { margin: 0 0 9px; font-size: 13px; color: #cbd5eb; }
+    .guide-step ul { margin: 0 0 10px; padding-left: 19px; font-size: 13px; color: #cbd5eb; }
+    .guide-step li { margin: 3px 0; }
+    .guide-step code {
+      font-family: var(--mono); font-size: 11.5px; padding: 1px 5px; border-radius: 5px;
+      background: rgba(124, 140, 255, .12); color: #c3ccff;
+    }
+    .guide-code {
+      display: block; margin: 9px 0; padding: 11px 13px; border-radius: 9px;
+      border: 1px solid var(--border-soft); background: #080d19; color: #b9c8ea;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.65; white-space: pre-wrap; word-break: break-word;
+    }
+    .guide-note {
+      padding: 9px 12px; border-left: 3px solid var(--amber); border-radius: 0 8px 8px 0;
+      background: rgba(255, 180, 84, .07); color: #f0d8b5; font-size: 12.5px; margin: 10px 0;
+    }
+    .guide-step .btn { margin-top: 4px; }
+    .guide-intro { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
+
+    /* ---------- live terminal ---------- */
+    .term-host {
+      height: 460px;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: #05080f;
+      overflow: hidden;
+    }
+    .term-host .xterm { height: 100%; }
+    .term-bar {
+      display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+      margin-top: 12px; font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+    }
+    .term-bar .live {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none;
+    }
+    .term-bar .live.on { background: var(--green); box-shadow: 0 0 8px rgba(61, 220, 151, .6); }
+    .term-bar .live.off { background: var(--red); }
+    .term-send { display: flex; gap: 8px; margin-top: 12px; }
+    .term-send input { flex: 1; }
+    .term-warning {
+      margin-top: 12px; padding: 9px 12px; border-radius: 9px;
+      border: 1px solid rgba(255, 180, 84, .3); background: rgba(255, 180, 84, .08);
+      color: var(--amber); font-size: 12px;
+    }
+
+    @media (max-width: 960px) {
+      .shell { grid-template-columns: 1fr; padding: 20px 16px 48px; }
+      .sidebar { position: static; }
+      .nav { flex-direction: row; flex-wrap: wrap; }
+      .nav-title, .side-note { display: none; }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .modal-body { grid-template-columns: 1fr; }
+      .guide-toc { display: none; }
+    }
+    @media (max-width: 640px) {
+      .topbar { padding: 12px 14px; }
+      .brand-sub, .chips { display: none; }
+      .grid-2, .grid-3, .mini-grid { grid-template-columns: 1fr; }
+      .panel { padding: 16px; }
+      .modal { padding: 8px; }
+      .guide-scroll { padding: 16px; }
+      .term-host { height: 360px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">g</div>
+      <div>
+        <div class="brand-name">groot console</div>
+        <div class="brand-sub">Antigravity CLI API</div>
+      </div>
+    </div>
+    <div class="top-spacer"></div>
+    <div class="chips" aria-live="polite">
+      <span class="chip" id="chipHealth"><span class="dot"></span><span>health: unknown</span></span>
+      <span class="chip" id="chipReady"><span class="dot"></span><span>ready: unknown</span></span>
+      <span class="chip" id="chipAuth"><span class="dot"></span><span>auth: unknown</span></span>
+    </div>
+    <button class="btn btn-guide" id="openGuide" type="button" aria-haspopup="dialog">📖 Guide</button>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="nav-title">Console</div>
+      <nav class="nav" aria-label="Console sections">
+        <a href="#overview" class="active"><span class="ico">⚙️</span> Connection</a>
+        <a href="#probes"><span class="ico">💚</span> Probes</a>
+        <a href="#introspection"><span class="ico">🔍</span> Introspection</a>
+        <a href="#run"><span class="ico">🚀</span> Run a prompt</a>
+        <a href="#terminal"><span class="ico">🖥️</span> Live terminal</a>
+        <a href="#" class="guide-link" id="sideGuide"><span class="ico">📖</span> Guide</a>
+      </nav>
+      <div class="side-note">
+        This is a lightweight console that calls the real API. Nothing is saved on the server — only your base URL and token stay in this browser.
+      </div>
+    </aside>
+
+    <main class="content">
+      <!-- ---------- connection ---------- -->
+      <section class="panel" id="overview">
+        <div class="panel-head">
+          <div class="panel-icon" aria-hidden="true">⚙️</div>
+          <div>
+            <div class="panel-title">Connection</div>
+            <div class="panel-desc">Point this console at your groot API. Token is optional when <code>API_BEARER_TOKEN</code> is empty.</div>
+          </div>
+        </div>
+        <div class="grid grid-2">
+          <label class="field">
+            <span class="field-label">Base URL</span>
+            <input type="text" id="baseUrl" placeholder="http://localhost:8000" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">Bearer token <span class="hint">(optional)</span></span>
+            <span class="label-row">
+              <input type="password" id="token" placeholder="Paste API_BEARER_TOKEN" autocomplete="off" />
+              <button class="btn btn-sm btn-ghost" id="toggleToken" type="button" aria-label="Show or hide token">👁</button>
+            </span>
+          </label>
+        </div>
+        <div class="row-actions">
+          <button class="btn btn-primary" id="testConn" type="button"><span class="spinner"></span>💚 Save &amp; test connection</button>
+          <span class="hint">New here? Click <strong>📖 Guide</strong> at the top for a step-by-step walkthrough.</span>
+        </div>
+        <div class="result-wrap">
+          <div class="result-head"><span class="result-label">Connection result</span><span class="result-status" id="connStatus"></span></div>
+          <pre class="result" id="connResult" aria-live="polite"></pre>
+        </div>
+
+        <div class="mini-card" style="margin-top: 14px;">
+          <h4>🔑 Login helper</h4>
+          <p>If <code>/readyz</code> says credentials are missing, get the OAuth URL here instead of opening a TTY. The server keeps the CLI process alive until you paste the code.</p>
+          <p><span class="endpoint"><span class="method">POST</span> /v1/auth/login</span> → <span class="endpoint"><span class="method">POST</span> /v1/auth/login/{id}/complete</span></p>
+          <div class="row-actions">
+            <button class="btn btn-sm" id="loginStart" type="button">🔑 Get login URL</button>
+            <button class="btn btn-sm btn-ghost" id="loginRefresh" type="button">↻ Check auth</button>
+          </div>
+          <div class="result-wrap">
+            <div class="result-head"><span class="result-label">Login URL</span><span class="result-status" id="loginStatus"></span></div>
+            <pre class="result" id="loginResult" aria-live="polite"></pre>
+            <a id="loginLink" href="#" target="_blank" rel="noopener" hidden>Open login URL in a new tab ↗</a>
+          </div>
+          <label class="field">
+            <span class="field-label">Authorization code <span class="hint">(after you approve in the browser)</span></span>
+            <input type="text" id="loginCode" placeholder="Paste the code here" autocomplete="off" />
+          </label>
+          <div class="row-actions">
+            <button class="btn btn-sm btn-primary" id="loginComplete" type="button">✅ Submit code</button>
+            <button class="btn btn-sm btn-ghost" id="loginCancel" type="button">Cancel session</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- probes ---------- -->
+      <section class="panel" id="probes">
+        <div class="panel-head">
+          <div class="panel-icon" aria-hidden="true">💚</div>
+          <div>
+            <div class="panel-title">Probes</div>
+            <div class="panel-desc">Quick liveness / readiness checks. <code>/readyz</code> returns 503 until the binary, workspace and credentials are all present.</div>
+          </div>
+        </div>
+        <div class="grid grid-2">
+          <div class="mini-card">
+            <h4>Liveness</h4>
+            <p><span class="endpoint"><span class="method">GET</span> /healthz</span></p>
+            <button class="btn btn-sm" type="button" data-probe="healthz">Call /healthz</button>
+            <div class="result-wrap">
+              <div class="result-head"><span class="result-status" id="healthStatus"></span></div>
+              <pre class="result" id="healthResult" aria-live="polite"></pre>
+            </div>
+          </div>
+          <div class="mini-card">
+            <h4>Readiness</h4>
+            <p><span class="endpoint"><span class="method">GET</span> /readyz</span></p>
+            <button class="btn btn-sm" type="button" data-probe="readyz">Call /readyz</button>
+            <div class="result-wrap">
+              <div class="result-head"><span class="result-status" id="readyStatus"></span></div>
+              <pre class="result" id="readyResult" aria-live="polite"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- introspection ---------- -->
+      <section class="panel" id="introspection">
+        <div class="panel-head">
+          <div class="panel-icon" aria-hidden="true">🔍</div>
+          <div>
+            <div class="panel-title">Introspection</div>
+            <div class="panel-desc">Inspect service info, login state and the model / agent slugs available to your runs. Models and agents load into the run form automatically.</div>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn btn-sm" id="refreshAll" type="button">↻ Refresh all</button>
+        </div>
+        <div class="mini-grid">
+          <div class="mini-card">
+            <h4>Service info</h4>
+            <p><span class="endpoint"><span class="method">GET</span> /v1/info</span></p>
+            <button class="btn btn-sm" type="button" data-intro="info">Fetch info</button>
+            <div class="result-wrap"><pre class="result" id="infoResult" aria-live="polite"></pre></div>
+          </div>
+          <div class="mini-card">
+            <h4>Auth status</h4>
+            <p><span class="endpoint"><span class="method">GET</span> /v1/auth/status</span></p>
+            <button class="btn btn-sm" type="button" data-intro="auth">Check auth</button>
+            <div class="result-wrap"><pre class="result" id="authResult" aria-live="polite"></pre></div>
+          </div>
+          <div class="mini-card">
+            <h4>Models</h4>
+            <p><span class="endpoint"><span class="method">GET</span> /v1/models</span></p>
+            <button class="btn btn-sm" type="button" data-intro="models">Load models</button>
+            <div class="result-wrap"><pre class="result" id="modelsResult" aria-live="polite"></pre></div>
+          </div>
+          <div class="mini-card">
+            <h4>Agents</h4>
+            <p><span class="endpoint"><span class="method">GET</span> /v1/agents</span></p>
+            <button class="btn btn-sm" type="button" data-intro="agents">Load agents</button>
+            <div class="result-wrap"><pre class="result" id="agentsResult" aria-live="polite"></pre></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- run ---------- -->
+      <section class="panel" id="run">
+        <div class="panel-head">
+          <div class="panel-icon" aria-hidden="true">🚀</div>
+          <div>
+            <div class="panel-title">Run a prompt</div>
+            <div class="panel-desc">Send a prompt to <code>agy</code>. Use buffered mode for one final answer, or streaming mode to watch events arrive live.</div>
+          </div>
+        </div>
+
+        <div class="row-actions" style="margin-top: 0">
+          <div class="segmented" role="group" aria-label="Run mode">
+            <button type="button" class="active" data-mode="buffered">Buffered · wait for answer</button>
+            <button type="button" data-mode="stream">Streaming · live events</button>
+          </div>
+          <span class="hint" id="modeHint">Calls <code>POST /v1/runs</code></span>
+        </div>
+
+        <form id="runForm" style="margin-top: 16px">
+          <label class="field">
+            <span class="field-label">Prompt <span class="hint">· required</span></span>
+            <textarea name="prompt" id="prompt" placeholder="e.g. Explain what this repository does in two sentences."></textarea>
+          </label>
+          <div class="quick-prompts">
+            <button type="button" data-prompt="Explain what this repository does in two sentences.">Explain this repo</button>
+            <button type="button" data-prompt="Summarise the app/ directory and list the riskiest module.">Summarise app/</button>
+            <button type="button" data-prompt="Write a one-paragraph guide for a new developer joining this project.">Write onboarding notes</button>
+            <span class="hint" id="promptCount" style="align-self: center">0 chars</span>
+          </div>
+
+          <details class="advanced">
+            <summary>Advanced options (model, workdir, schema, conversation…)</summary>
+            <div class="advanced-body">
+              <div class="grid grid-3">
+                <label class="field">
+                  <span class="field-label">Model</span>
+                  <select name="model" id="modelSelect"><option value="">Default (server decides)</option></select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Effort</span>
+                  <select name="effort"><option value="">Default</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Agent</span>
+                  <select name="agent" id="agentSelect"><option value="">Default</option></select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Workdir</span>
+                  <input type="text" name="workdir" placeholder="default: ." />
+                  <span class="hint">Must stay inside WORKSPACE_ROOT</span>
+                </label>
+                <label class="field">
+                  <span class="field-label">Timeout (seconds)</span>
+                  <input type="number" name="timeoutSeconds" min="1" placeholder="server default" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Output format</span>
+                  <select name="outputFormat"><option value="json">json</option><option value="text">text</option></select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Conversation ID</span>
+                  <input type="text" name="conversationId" placeholder="resume a specific conversation" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Add dirs <span class="hint">(comma separated)</span></span>
+                  <input type="text" name="addDirs" placeholder="sub, other" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Stream format</span>
+                  <select name="streamFormat"><option value="sse">sse (default)</option><option value="ndjson">ndjson</option></select>
+                </label>
+              </div>
+              <div class="grid grid-2" style="margin-top: 14px">
+                <label class="field">
+                  <span class="field-label">JSON Schema <span class="hint">(structured output, optional)</span></span>
+                  <textarea name="jsonSchema" placeholder='{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"]}'></textarea>
+                </label>
+                <label class="field">
+                  <span class="field-label">Metadata <span class="hint">(echoed back, not sent to agy)</span></span>
+                  <textarea name="metadata" placeholder='{"ticket":"ABC-123"}'></textarea>
+                </label>
+              </div>
+              <div class="row-actions">
+                <label class="check"><input type="checkbox" name="continueConversation" /> continue_conversation (latest in workdir)</label>
+                <label class="check"><input type="checkbox" name="skipPermissions" /> skip_permissions ⚠️ sandbox only</label>
+              </div>
+              <p class="hint" style="margin: 10px 0 0">⚠️ <code>conversation_id</code> and <code>continue_conversation</code> are mutually exclusive. <code>skip_permissions</code> lets the agent edit files and run shell commands — use it only in a throwaway workspace.</p>
+            </div>
+          </details>
+
+          <div class="row-actions">
+            <button class="btn btn-primary" id="runBtn" type="submit"><span class="spinner"></span>▶ Run prompt</button>
+            <button class="btn btn-danger" id="stopBtn" type="button" hidden>■ Stop stream</button>
+            <button class="btn btn-ghost btn-sm" id="clearRun" type="button">Clear output</button>
+            <span class="endpoint" id="runEndpoint"><span class="method post">POST</span> /v1/runs</span>
+          </div>
+        </form>
+
+        <div class="answer" id="runAnswer"><div class="answer-title">Response text</div><div id="runAnswerText"></div></div>
+
+        <div class="events" id="runEvents" aria-live="polite"></div>
+
+        <div class="result-wrap">
+          <div class="result-head">
+            <span class="result-label">Raw response</span>
+            <span class="result-status" id="runStatus"></span>
+            <span class="spacer" style="flex:1"></span>
+            <button class="btn btn-sm btn-ghost" id="copyRun" type="button">⧉ Copy</button>
+          </div>
+          <pre class="result" id="runResult" aria-live="polite"></pre>
+        </div>
+      </section>
+
+      <!-- ---------- persistent terminal ---------- -->
+      <section class="panel" id="terminal">
+        <div class="panel-head">
+          <div class="panel-icon" aria-hidden="true">🖥️</div>
+          <div>
+            <div class="panel-title">Live terminal</div>
+            <div class="panel-desc">A long-lived <code>agy</code> process on a real PTY. The browser and the API write to the same terminal.</div>
+          </div>
+        </div>
+
+        <div class="grid grid-3">
+          <label class="field">
+            <span class="field-label">Workdir</span>
+            <input type="text" id="termWorkdir" placeholder="default (. inside WORKSPACE_ROOT)" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">Model</span>
+            <input type="text" id="termModel" placeholder="default (server decides)" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">Agent</span>
+            <input type="text" id="termAgent" placeholder="default" autocomplete="off" />
+          </label>
+        </div>
+        <div class="grid grid-3" style="margin-top:14px">
+          <label class="field">
+            <span class="field-label">Columns</span>
+            <input type="number" id="termCols" value="120" min="20" max="500" />
+          </label>
+          <label class="field">
+            <span class="field-label">Rows</span>
+            <input type="number" id="termRows" value="36" min="5" max="200" />
+          </label>
+          <label class="field">
+            <span class="field-label">Mode</span>
+            <select id="termMode">
+              <option value="">Default</option>
+              <option value="accept-edits">accept-edits</option>
+              <option value="auto">auto</option>
+              <option value="plan">plan</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="row-actions">
+          <button class="btn btn-primary" id="termStart" type="button">▶ Start terminal</button>
+          <button class="btn btn-sm" id="termReconnect" type="button" disabled>↻ Reconnect view</button>
+          <button class="btn btn-sm btn-ghost" id="termRefresh" type="button" disabled>ⓘ Status</button>
+          <button class="btn btn-danger btn-sm" id="termStop" type="button" disabled>■ Stop terminal</button>
+          <span class="endpoint"><span class="method post">POST</span> /v1/terminal/sessions</span>
+        </div>
+
+        <div class="term-warning">
+          This session starts agy with <code>--dangerously-skip-permissions</code>. Anything typed here can run shell commands inside the container. Keep the API on a private network.
+        </div>
+
+        <div class="term-host" id="termHost" aria-label="Live agy terminal"></div>
+
+        <div class="term-bar">
+          <span class="live" id="termLive"></span>
+          <span id="termState">no session</span>
+          <span style="flex:1"></span>
+          <span id="termInfo"></span>
+        </div>
+
+        <div class="term-send">
+          <input type="text" id="termQuick" placeholder="Type a command or prompt (Enter sends)" autocomplete="off" />
+          <button class="btn btn-sm" id="termQuickSend" type="button" disabled>Send</button>
+        </div>
+
+        <div class="result-wrap">
+          <div class="result-head">
+            <span class="result-label">Terminal API response</span>
+            <span class="result-status" id="termStatus"></span>
+          </div>
+          <pre class="result" id="termResult" aria-live="polite"></pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="footer">groot dummy console · talks to the real API at the base URL above · xterm.js bundled locally</div>
+
+  <!-- ---------- guide modal ---------- -->
+  <div class="modal" id="guideModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="guideTitle">📖 How to use groot</h2>
+          <p>Is guide aapko step-by-step batata hai — from login to live streaming.</p>
+        </div>
+        <div class="spacer"></div>
+        <button class="icon-btn" id="closeGuide" type="button" aria-label="Close guide">×</button>
+      </div>
+      <div class="modal-body">
+        <nav class="guide-toc" aria-label="Guide contents">
+          <a href="#g1"><span class="toc-num">01</span>Start the API</a>
+          <a href="#g2"><span class="toc-num">02</span>Log in once</a>
+          <a href="#g3"><span class="toc-num">03</span>Connect this console</a>
+          <a href="#g4"><span class="toc-num">04</span>Health &amp; readiness</a>
+          <a href="#g5"><span class="toc-num">05</span>Models &amp; agents</a>
+          <a href="#g6"><span class="toc-num">06</span>Run your first prompt</a>
+          <a href="#g7"><span class="toc-num">07</span>Advanced options</a>
+          <a href="#g8"><span class="toc-num">08</span>Live streaming</a>
+          <a href="#g9"><span class="toc-num">09</span>Conversations</a>
+          <a href="#g10"><span class="toc-num">10</span>Errors &amp; fixes</a>
+          <a href="#g11"><span class="toc-num">11</span>Go deeper</a>
+          <a href="#g12"><span class="toc-num">12</span>Live terminal</a>
+        </nav>
+        <div class="guide-scroll" id="guideScroll">
+          <p class="guide-intro">groot is a small HTTP API around the Google Antigravity CLI (<code>agy</code>). This console is a dummy front-end: every button here calls the real API, so you can learn the endpoints without writing curl commands.</p>
+
+          <article class="guide-step" id="g1">
+            <h3><span class="num">01</span> Start the API</h3>
+            <p>From the repo root, build and start the container:</p>
+            <span class="guide-code">cp .env.example .env   # optional: set API_BEARER_TOKEN
+docker compose build
+docker compose up -d</span>
+            <p>Then open <code>http://localhost:8000/</code> — that redirects to this console. If you run locally without Docker:</p>
+            <span class="guide-code">uvicorn app.main:app --reload --port 8000</span>
+            <button class="btn btn-sm" type="button" data-goto="overview">Go to Connection →</button>
+          </article>
+
+          <article class="guide-step" id="g2">
+            <h3><span class="num">02</span> Log in once</h3>
+            <p><code>agy</code> login is interactive and happens once. The credentials are stored in a named volume, so they survive container restarts.</p>
+            <p><strong>Easiest way — from this console:</strong> click <strong>🔑 Get login URL</strong> in the Connection card. <code>POST /v1/auth/login</code> starts agy with a pseudo-terminal and returns its authorisation URL plus a <code>session_id</code>. Open the URL in your browser, approve, then paste the code into the <strong>Authorization code</strong> box and click <strong>✅ Submit code</strong> (<code>POST /v1/auth/login/{session_id}/complete</code>). The CLI process stays alive so the code can be exchanged.</p>
+            <p>Traditional way, if you have a real terminal:</p>
+            <span class="guide-code">./scripts/login.sh          # Windows: .\scripts\login.ps1
+# or: docker compose exec -it api agy</span>
+            <p>Confirm with <code>./scripts/status.sh</code>, <code>GET /v1/auth/status</code>, or the Auth chip in this console. The login URL expires in 10 minutes; click <strong>Get login URL</strong> again to get a fresh one.</p>
+            <div class="guide-note">Alternative: mount a service-account file and set <code>AGY_ADC_AUTH=true</code> + <code>GOOGLE_APPLICATION_CREDENTIALS</code> to skip the interactive login.</div>
+            <button class="btn btn-sm" type="button" data-goto="overview">Open login helper →</button>
+          </article>
+
+          <article class="guide-step" id="g3">
+            <h3><span class="num">03</span> Connect this console</h3>
+            <ul>
+              <li><strong>Base URL</strong> — where the API lives (default: this page's origin, e.g. <code>http://localhost:8000</code>).</li>
+              <li><strong>Bearer token</strong> — only needed if you set <code>API_BEARER_TOKEN</code>. Leave it empty for the open API.</li>
+            </ul>
+            <p>Click <strong>Save &amp; test connection</strong>. The token is kept only in this browser's local storage and sent as <code>Authorization: Bearer …</code> on each request.</p>
+            <button class="btn btn-sm" type="button" data-goto="overview">Set up connection →</button>
+          </article>
+
+          <article class="guide-step" id="g4">
+            <h3><span class="num">04</span> Health &amp; readiness</h3>
+            <p>Two probes, different jobs:</p>
+            <ul>
+              <li><code>GET /healthz</code> → always 200 while the process is alive. Docker's healthcheck uses this.</li>
+              <li><code>GET /readyz</code> → 200 only when the <em>binary</em>, <em>workspace</em> and <em>credentials</em> all exist; otherwise 503 with a breakdown of each check.</li>
+            </ul>
+            <div class="guide-note">A 503 from <code>/readyz</code> is normal right after startup, before you log in. It is a readiness gate, not a broken server.</div>
+            <button class="btn btn-sm" type="button" data-goto="probes">Try the probes →</button>
+          </article>
+
+          <article class="guide-step" id="g5">
+            <h3><span class="num">05</span> Models &amp; agents</h3>
+            <p><code>GET /v1/models</code> and <code>GET /v1/agents</code> return the slugs parsed from <code>agy models</code> and <code>agy agents</code> (cached for 5 minutes). Click <strong>Refresh all</strong> in the console — the model and agent dropdowns in the run form fill up from these responses.</p>
+            <button class="btn btn-sm" type="button" data-goto="introspection">Load models &amp; agents →</button>
+          </article>
+
+          <article class="guide-step" id="g6">
+            <h3><span class="num">06</span> Run your first prompt</h3>
+            <ol>
+              <li>Stay in <strong>Buffered</strong> mode — it calls <code>POST /v1/runs</code> and waits for the full answer.</li>
+              <li>Type a prompt (or click one of the example chips).</li>
+              <li>Click <strong>Run prompt</strong>. The final answer appears in the blue box; the full JSON envelope appears below it.</li>
+            </ol>
+            <span class="guide-code">POST /v1/runs
+{"prompt": "Explain what this repository does in two sentences."}</span>
+            <div class="guide-note">A completed run that agy marks as failed still returns HTTP 200 with <code>"ok": false</code> and an <code>error</code> field. HTTP status codes are only for transport/infrastructure problems.</div>
+            <button class="btn btn-sm" type="button" data-goto="run">Write a prompt →</button>
+          </article>
+
+          <article class="guide-step" id="g7">
+            <h3><span class="num">07</span> Advanced options</h3>
+            <p>Open <strong>Advanced options</strong> under the prompt to expose every request field:</p>
+            <ul>
+              <li><code>model</code>, <code>effort</code>, <code>agent</code> — steer the agent.</li>
+              <li><code>workdir</code>, <code>add_dirs</code> — paths are resolved then checked against <code>WORKSPACE_ROOT</code>; <code>../</code> and symlink escapes are rejected with 400.</li>
+              <li><code>json_schema</code> — constrain the final answer to a JSON shape; it comes back in <code>structured_output</code>.</li>
+              <li><code>metadata</code> — your own key/values, echoed back but never sent to agy.</li>
+              <li><code>timeout_seconds</code> — wall-clock budget (max is <code>MAX_TIMEOUT_SECONDS</code>).</li>
+              <li><code>skip_permissions</code> ⚠️ — enables <code>--dangerously-skip-permissions</code>; only in a disposable sandbox.</li>
+            </ul>
+            <button class="btn btn-sm" type="button" data-goto="run">Open advanced options →</button>
+          </article>
+
+          <article class="guide-step" id="g8">
+            <h3><span class="num">08</span> Live streaming</h3>
+            <p>Switch the mode toggle to <strong>Streaming</strong>. The console calls <code>POST /v1/runs/stream</code> and reads the response as it arrives.</p>
+            <ul>
+              <li><code>?format=sse</code> (default) — <code>text/event-stream</code> events: <code>run</code>, <code>init</code>, <code>step_update</code>, <code>result</code>, <code>keepalive</code>, <code>log</code>, <code>stderr</code>, <code>error</code>, <code>end</code>.</li>
+              <li><code>?format=ndjson</code> — one <code>{"seq","event","payload"}</code> object per line.</li>
+              <li>Text deltas from <code>step_update</code> are appended into the blue answer box; every event is listed in the event log.</li>
+              <li><strong>Stop stream</strong> aborts the request — the server terminates the whole agy process group, so nothing keeps running.</li>
+            </ul>
+            <button class="btn btn-sm" type="button" data-goto="run">Try streaming →</button>
+          </article>
+
+          <article class="guide-step" id="g9">
+            <h3><span class="num">09</span> Conversations</h3>
+            <p>Continue where you left off in two ways — pick <strong>one</strong>, never both:</p>
+            <ul>
+              <li><code>conversation_id</code> — resume a specific conversation returned in the run result.</li>
+              <li><code>continue_conversation: true</code> — continue the latest conversation in the chosen <code>workdir</code>.</li>
+            </ul>
+            <p>Using both at once is rejected with 422 <code>validation_error</code>.</p>
+          </article>
+
+          <article class="guide-step" id="g10">
+            <h3><span class="num">10</span> Errors &amp; fixes</h3>
+            <ul>
+              <li><strong>401 unauthorized</strong> — wrong or missing API bearer token. Set it in Connection.</li>
+              <li><strong>401 agy_not_authenticated</strong> — the CLI has no credentials. Use the login helper in Connection.</li>
+              <li><strong>413</strong> — prompt longer than <code>MAX_PROMPT_CHARS</code>.</li>
+              <li><strong>422</strong> — bad request shape (empty prompt, invalid JSON schema, timeout too large, both conversation options).</li>
+              <li><strong>429 server_busy</strong> — all <code>MAX_CONCURRENCY</code> slots are taken; retry in a few seconds.</li>
+              <li><strong>503</strong> — <code>agy</code> binary missing or not logged in. Rebuild the image or run the login script.</li>
+              <li><strong>504</strong> — the run exceeded its timeout; raise <code>timeout_seconds</code> up to the server maximum.</li>
+            </ul>
+            <p>Every error uses one envelope: <code>{"error": {"code", "message", "details", "request_id"}}</code>. The <code>request_id</code> is also returned as an <code>X-Request-Id</code> header, useful when reading server logs.</p>
+          </article>
+
+          <article class="guide-step" id="g11">
+            <h3><span class="num">11</span> Go deeper</h3>
+            <p>The FastAPI-generated reference docs are at <a href="/docs" target="_blank" rel="noopener">/docs</a> (and raw OpenAPI JSON at <a href="/openapi.json" target="_blank" rel="noopener">/openapi.json</a>). The <code>README.md</code> in the repo covers configuration, credential persistence and security notes in detail.</p>
+            <button class="btn btn-sm" type="button" data-goto="overview">Back to the console →</button>
+          </article>
+
+          <article class="guide-step" id="g12">
+            <h3><span class="num">12</span> Live terminal (persistent PTY)</h3>
+            <p>This is a different mode from <em>Run a prompt</em>. Instead of spawning one short-lived <code>agy -p</code> per request, the API starts one interactive <code>agy</code> process on a real pseudo-terminal and keeps it alive.</p>
+            <p>Click <strong>▶ Start terminal</strong>. The API calls <code>POST /v1/terminal/sessions</code> and returns a <code>session_id</code>. The console then opens <code>WS /v1/terminal/{session_id}/ws</code> and streams the raw PTY bytes into xterm.js. Type in the black box — your keystrokes go straight into the same terminal. If <code>API_BEARER_TOKEN</code> is set, the token is passed as <code>?token=</code> because browsers cannot set WebSocket headers.</p>
+            <p>API-only clients can write with <code>POST /v1/terminal/{session_id}/input</code> and read the same stream over the WebSocket. <code>POST .../resize</code> sends a real <code>SIGWINCH</code>, so the CLI TUI re-lays-out correctly. <code>DELETE /v1/terminal/{session_id}</code> ends the process.</p>
+            <p>Late viewers receive a replay of the most recent output (<code>TERMINAL_SCROLLBACK_KB</code>, default 512 KB), so reconnecting rebuilds the screen. The session lives in the API process: restarting the container ends it, but a page reload does not.</p>
+            <div class="guide-note">Security: the session is started with <code>--dangerously-skip-permissions</code>. Anyone who can reach its input channel can run commands in the container. Keep the API bound to a private network and keep the bearer token enabled.</div>
+            <button class="btn btn-sm" type="button" data-goto="terminal">Open live terminal →</button>
+          </article>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- xterm.js is bundled locally under ui/vendor so the console needs no CDN. -->
+  <script src="vendor/xterm.js"></script>
+  <script src="vendor/addon-fit.js"></script>
+  <script>
+    (() => {
+      "use strict";
+
+      const $ = (id) => document.getElementById(id);
+      const state = {
+        mode: "buffered",
+        controller: null,
+        lastRaw: "",
+        lastGuideFocus: null,
+        terminalSession: null,
+        terminalWs: null,
+        terminal: null,
+        fitAddon: null,
+        pendingKeys: [],
+        terminalSize: "",
+      };
+
+      const DEFAULT_BASE = window.location.origin || "http://localhost:8000";
+
+      // ---------- persistence ----------
+      try {
+        $("baseUrl").value = localStorage.getItem("groot.baseUrl") || DEFAULT_BASE;
+        $("token").value = localStorage.getItem("groot.token") || "";
+      } catch (_) {
+        $("baseUrl").value = DEFAULT_BASE;
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem("groot.baseUrl", $("baseUrl").value.trim());
+          localStorage.setItem("groot.token", $("token").value.trim());
+        } catch (_) { /* private browsing – ignore */ }
+      }
+
+      function authHeaders() {
+        const h = { Accept: "application/json" };
+        const token = $("token").value.trim();
+        if (token) h.Authorization = "Bearer " + token;
+        return h;
+      }
+
+      function url(path) {
+        const base = $("baseUrl").value.trim().replace(/\/+$/, "") || DEFAULT_BASE;
+        return base + path;
+      }
+
+      // ---------- generic request ----------
+      async function request(path, options = {}) {
+        const started = performance.now();
+        const headers = { ...authHeaders(), ...(options.headers || {}) };
+        let response;
+        try {
+          response = await fetch(url(path), { ...options, headers });
+        } catch (err) {
+          throw Object.assign(new Error("Cannot reach " + url(path) + " — is the API running? " + err.message), { code: "network_error" });
+        }
+        const text = await response.text();
+        let data;
+        try { data = text ? JSON.parse(text) : null; }
+        catch (_) { data = text; }
+        const ms = Math.round(performance.now() - started);
+        if (!response.ok) {
+          const detail = data && data.error ? data.error : data;
+          const code = detail && detail.code ? " · " + detail.code : "";
+          const msg = detail && detail.message ? detail.message : (typeof data === "string" ? data.slice(0, 300) : JSON.stringify(data));
+          throw Object.assign(new Error("HTTP " + response.status + code + ": " + msg), {
+            status: response.status,
+            code: detail && detail.code,
+            data,
+            ms,
+          });
+        }
+        return { data, status: response.status, ms, text };
+      }
+
+      function pretty(data) {
+        if (typeof data === "string") return data;
+        try { return JSON.stringify(data, null, 2); }
+        catch (_) { return String(data); }
+      }
+
+      function setResult(preId, statusId, data, status, ms, ok = true) {
+        const text = pretty(data);
+        $(preId).textContent = text;
+        if (statusId) {
+          const el = $(statusId);
+          el.textContent = status + (ms != null ? " · " + ms + " ms" : "");
+          el.className = "result-status " + (ok ? "ok" : "bad");
+        }
+        return text;
+      }
+
+      function setError(preId, statusId, err) {
+        $(preId).textContent = "⚠️ " + (err && err.message ? err.message : String(err));
+        if (statusId) {
+          $(statusId).textContent = "failed";
+          $(statusId).className = "result-status bad";
+        }
+      }
+
+      function setChip(id, label, ok, bad) {
+        const el = $(id);
+        el.className = "chip" + (ok === true ? " ok" : ok === false ? " bad" : "");
+        el.querySelector("span:last-child").textContent = label + (ok === true ? ": ok" : ok === false ? ": unavailable" : ": unknown");
+      }
+
+      // ---------- connection ----------
+      async function testConnection(quiet = false) {
+        saveSettings();
+        const btn = $("testConn");
+        btn.classList.add("loading");
+        btn.disabled = true;
+        try {
+          const h = await request("/healthz");
+          setChip("chipHealth", "health", h.data && h.data.status === "ok");
+
+          let readyOk = false;
+          let readyData = null;
+          let readyStatus = 0;
+          try {
+            const r = await request("/readyz");
+            readyOk = r.data && r.data.ready === true;
+            readyData = r.data;
+            readyStatus = r.status;
+          } catch (err) {
+            readyData = err.data || { error: err.message };
+            readyStatus = err.status || 0;
+          }
+          setChip("chipReady", "ready", readyOk);
+
+          let authOk = null;
+          try {
+            const a = await request("/v1/auth/status");
+            authOk = a.data && a.data.authenticated === true;
+            setChip("chipAuth", "auth", authOk);
+          } catch (_) {
+            setChip("chipAuth", "auth", null);
+          }
+
+          if (!quiet) {
+            const combined = {
+              healthz: h.data,
+              readyz: { http_status: readyStatus, ...(readyData || {}) },
+              auth_status: authOk === null ? "unavailable (check bearer token)" : authOk,
+            };
+            state.lastRaw = setResult("connResult", "connStatus", combined, "200 / " + readyStatus, h.ms, true);
+          } else {
+            $("connResult").textContent = "";
+            $("connStatus").textContent = "";
+          }
+          loadIntro("models", true);
+          loadIntro("agents", true);
+        } catch (err) {
+          setChip("chipHealth", "health", false);
+          setChip("chipReady", "ready", false);
+          setChip("chipAuth", "auth", null);
+          if (!quiet) setError("connResult", "connStatus", err);
+        } finally {
+          btn.classList.remove("loading");
+          btn.disabled = false;
+        }
+      }
+
+      $("testConn").addEventListener("click", () => testConnection(false));
+      $("toggleToken").addEventListener("click", () => {
+        const t = $("token");
+        t.type = t.type === "password" ? "text" : "password";
+        saveSettings();
+      });
+
+      // ---------- OAuth login helper ----------
+      async function startLogin() {
+        saveSettings();
+        const btn = $("loginStart");
+        btn.classList.add("loading");
+        btn.disabled = true;
+        try {
+          const { data } = await request("/v1/auth/login", { method: "POST" });
+          state.loginSession = data.session_id;
+          $("loginResult").textContent = data.login_url;
+          $("loginStatus").textContent = "awaiting code · expires " + data.expires_at;
+          $("loginStatus").className = "result-status ok";
+          const link = $("loginLink");
+          link.href = data.login_url;
+          link.hidden = false;
+          setChip("chipAuth", "auth", false);
+        } catch (err) {
+          setError("loginResult", "loginStatus", err);
+        } finally {
+          btn.classList.remove("loading");
+          btn.disabled = false;
+        }
+      }
+
+      async function completeLogin() {
+        if (!state.loginSession) {
+          setError("loginResult", "loginStatus", new Error("Click 'Get login URL' first."));
+          return;
+        }
+        const code = $("loginCode").value.trim();
+        if (!code) {
+          setError("loginResult", "loginStatus", new Error("Paste the authorization code first."));
+          return;
+        }
+        const btn = $("loginComplete");
+        btn.classList.add("loading");
+        btn.disabled = true;
+        try {
+          const { data } = await request("/v1/auth/login/" + encodeURIComponent(state.loginSession) + "/complete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code }),
+          });
+          $("loginResult").textContent = pretty(data);
+          $("loginStatus").textContent = "logged in";
+          $("loginStatus").className = "result-status ok";
+          $("loginCode").value = "";
+          $("loginLink").hidden = true;
+          state.loginSession = null;
+          await testConnection(true);
+        } catch (err) {
+          setError("loginResult", "loginStatus", err);
+        } finally {
+          btn.classList.remove("loading");
+          btn.disabled = false;
+        }
+      }
+
+      async function refreshAuth() {
+        try {
+          const { data } = await request("/v1/auth/status");
+          setChip("chipAuth", "auth", data.authenticated === true);
+          $("loginStatus").textContent = data.authenticated ? "authenticated" : "not authenticated";
+          $("loginStatus").className = "result-status " + (data.authenticated ? "ok" : "bad");
+          $("loginResult").textContent = pretty(data);
+        } catch (err) {
+          setError("loginResult", "loginStatus", err);
+        }
+      }
+
+      async function cancelLogin() {
+        if (!state.loginSession) {
+          $("loginResult").textContent = "No active login session.";
+          return;
+        }
+        try {
+          const { data } = await request("/v1/auth/login/" + encodeURIComponent(state.loginSession), { method: "DELETE" });
+          $("loginResult").textContent = pretty(data);
+          $("loginStatus").textContent = "cancelled";
+          $("loginLink").hidden = true;
+          state.loginSession = null;
+        } catch (err) {
+          setError("loginResult", "loginStatus", err);
+        }
+      }
+
+      $("loginStart").addEventListener("click", () => startLogin());
+      $("loginComplete").addEventListener("click", () => completeLogin());
+      $("loginRefresh").addEventListener("click", () => refreshAuth());
+      $("loginCancel").addEventListener("click", () => cancelLogin());
+
+      // ---------- probes & introspection ----------
+      document.querySelectorAll("[data-probe]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const which = btn.dataset.probe;
+          const pre = which === "healthz" ? "healthResult" : "readyResult";
+          const stat = which === "healthz" ? "healthStatus" : "readyStatus";
+          btn.disabled = true;
+          try {
+            const r = await request("/" + which);
+            setResult(pre, stat, r.data, r.status, r.ms, true);
+            if (which === "healthz") setChip("chipHealth", "health", r.data && r.data.status === "ok");
+            else setChip("chipReady", "ready", r.data && r.data.ready === true);
+          } catch (err) {
+            setError(pre, stat, err);
+            if (which === "readyz" && err.data) setResult(pre, stat, err.data, err.status || 503, err.ms, false);
+            if (which === "healthz") setChip("chipHealth", "health", false);
+            else setChip("chipReady", "ready", false);
+          } finally { btn.disabled = false; }
+        });
+      });
+
+      const introPaths = {
+        info: "/v1/info",
+        auth: "/v1/auth/status",
+        models: "/v1/models",
+        agents: "/v1/agents",
+      };
+
+      async function loadIntro(which, quiet = false) {
+        const pre = which + "Result";
+        try {
+          const r = await request(introPaths[which]);
+          if (!quiet) setResult(pre, null, r.data, r.status, r.ms, true);
+          if (which === "info") setChip("chipAuth", "auth", r.data && r.data.authenticated === true);
+          if (which === "auth") setChip("chipAuth", "auth", r.data && r.data.authenticated === true);
+          if (which === "models") fillSelect("modelSelect", r.data.models, "Default (server decides)");
+          if (which === "agents") fillSelect("agentSelect", r.data.agents, "Default");
+          return r.data;
+        } catch (err) {
+          if (!quiet) setError(pre, null, err);
+          return null;
+        }
+      }
+
+      function fillSelect(id, entries, firstLabel) {
+        const sel = $(id);
+        const current = sel.value;
+        sel.innerHTML = "";
+        const first = document.createElement("option");
+        first.value = "";
+        first.textContent = firstLabel;
+        sel.appendChild(first);
+        (entries || []).forEach((entry) => {
+          const opt = document.createElement("option");
+          opt.value = entry.id;
+          opt.textContent = entry.label ? entry.id + " — " + entry.label : entry.id;
+          sel.appendChild(opt);
+        });
+        sel.value = current;
+      }
+
+      document.querySelectorAll("[data-intro]").forEach((btn) => {
+        btn.addEventListener("click", () => loadIntro(btn.dataset.intro));
+      });
+
+      $("refreshAll").addEventListener("click", async () => {
+        $("refreshAll").disabled = true;
+        await Promise.all(Object.keys(introPaths).map((k) => loadIntro(k)));
+        $("refreshAll").disabled = false;
+      });
+
+      // ---------- run form ----------
+      const prompt = $("prompt");
+      prompt.addEventListener("input", () => {
+        $("promptCount").textContent = prompt.value.length + " chars";
+      });
+
+      document.querySelectorAll("[data-prompt]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          prompt.value = btn.dataset.prompt;
+          prompt.dispatchEvent(new Event("input"));
+          prompt.focus();
+        });
+      });
+
+      document.querySelectorAll("[data-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.mode = btn.dataset.mode;
+          document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+          const streaming = state.mode === "stream";
+          $("modeHint").innerHTML = streaming ? "Calls <code>POST /v1/runs/stream?format=…</code>" : "Calls <code>POST /v1/runs</code>";
+          $("runEndpoint").innerHTML = streaming
+            ? '<span class="method post">POST</span> /v1/runs/stream'
+            : '<span class="method post">POST</span> /v1/runs';
+        });
+      });
+
+      function parseOptionalJson(raw, label) {
+        const text = (raw || "").trim();
+        if (!text) return { ok: true, value: undefined };
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+            return { ok: false, error: label + " must be a JSON object" };
+          }
+          return { ok: true, value: parsed };
+        } catch (err) {
+          return { ok: false, error: label + " is not valid JSON: " + err.message };
+        }
+      }
+
+      function collectRequest() {
+        const fd = new FormData($("runForm"));
+        const str = (name) => String(fd.get(name) || "").trim();
+        const req = { prompt: str("prompt") };
+        const fieldNames = {
+          model: "model",
+          effort: "effort",
+          agent: "agent",
+          conversationId: "conversation_id",
+          workdir: "workdir",
+          outputFormat: "output_format",
+          streamFormat: "streamFormat", // consumed locally, removed before sending
+        };
+        for (const [key, apiName] of Object.entries(fieldNames)) {
+          const val = str(key);
+          if (val) req[apiName] = val;
+        }
+        const timeout = str("timeoutSeconds");
+        if (timeout) req.timeout_seconds = Number(timeout);
+        const dirs = str("addDirs").split(",").map((s) => s.trim()).filter(Boolean);
+        if (dirs.length) req.add_dirs = dirs;
+        if (fd.has("continueConversation")) req.continue_conversation = true;
+        if (fd.has("skipPermissions")) req.skip_permissions = true;
+
+        const schema = parseOptionalJson(str("jsonSchema"), "json_schema");
+        if (!schema.ok) throw new Error(schema.error);
+        if (schema.value !== undefined) req.json_schema = schema.value;
+
+        const meta = parseOptionalJson(str("metadata"), "metadata");
+        if (!meta.ok) throw new Error(meta.error);
+        if (meta.value !== undefined) req.metadata = meta.value;
+
+        return req;
+      }
+
+      function resetRunOutput() {
+        $("runResult").textContent = "";
+        $("runStatus").textContent = "";
+        $("runStatus").className = "result-status";
+        $("runAnswer").classList.remove("show");
+        $("runAnswerText").textContent = "";
+        $("runEvents").classList.remove("show");
+        $("runEvents").innerHTML = "";
+        state.lastRaw = "";
+      }
+
+      $("clearRun").addEventListener("click", resetRunOutput);
+      $("copyRun").addEventListener("click", async () => {
+        const text = state.lastRaw || $("runResult").textContent;
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          $("copyRun").textContent = "✓ Copied";
+          setTimeout(() => { $("copyRun").textContent = "⧉ Copy"; }, 1400);
+        } catch (_) {
+          $("copyRun").textContent = "Copy failed";
+          setTimeout(() => { $("copyRun").textContent = "⧉ Copy"; }, 1400);
+        }
+      });
+
+      function runLoading(on) {
+        $("runBtn").classList.toggle("loading", on);
+        $("runBtn").disabled = on;
+        $("stopBtn").hidden = !(on && state.mode === "stream");
+      }
+
+      $("runForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        let req;
+        try {
+          req = collectRequest();
+        } catch (err) {
+          setResult("runResult", "runStatus", "⚠️ " + err.message, "invalid form", null, false);
+          $("runStatus").className = "result-status bad";
+          return;
+        }
+        if (!req.prompt) {
+          setResult("runResult", "runStatus", "⚠️ Prompt is required.", "invalid form", null, false);
+          $("runStatus").className = "result-status bad";
+          prompt.focus();
+          return;
+        }
+
+        resetRunOutput();
+        runLoading(true);
+        if (state.mode === "stream") await runStream(req, String(req.streamFormat || "sse"));
+        else await runBuffered(req);
+      });
+
+      async function runBuffered(req) {
+        const body = { ...req };
+        delete body.streamFormat;
+        try {
+          const started = performance.now();
+          const r = await request("/v1/runs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const ms = Math.round(performance.now() - started);
+          state.lastRaw = setResult("runResult", "runStatus", r.data, "HTTP " + r.status, ms, true);
+          const answer = r.data && r.data.response;
+          if (answer) {
+            $("runAnswerText").textContent = answer;
+            $("runAnswer").classList.add("show");
+          }
+          if (r.data && r.data.conversation_id) {
+            const conv = document.querySelector('[name="conversationId"]');
+            if (conv && !conv.value) conv.value = r.data.conversation_id;
+          }
+        } catch (err) {
+          if (err.data) state.lastRaw = setResult("runResult", "runStatus", err.data, "HTTP " + (err.status || "error"), err.ms, false);
+          else setResult("runResult", "runStatus", "⚠️ " + err.message, "failed", err.ms, false);
+          $("runStatus").className = "result-status bad";
+        } finally {
+          runLoading(false);
+        }
+      }
+
+      function appendEvent(name, payload) {
+        const box = $("runEvents");
+        box.classList.add("show");
+        const line = document.createElement("div");
+        line.className = "event-line";
+        const n = document.createElement("span");
+        n.className = "event-name evt-" + name;
+        n.textContent = name;
+        const d = document.createElement("span");
+        d.className = "event-data";
+        d.textContent = typeof payload === "string" ? payload : pretty(payload);
+        line.append(n, d);
+        box.appendChild(line);
+        box.scrollTop = box.scrollHeight;
+
+        if (name === "step_update" && payload && typeof payload.text_delta === "string") {
+          $("runAnswer").classList.add("show");
+          $("runAnswerText").textContent += payload.text_delta;
+        }
+        if (name === "result" && payload && typeof payload.response === "string" && !$("runAnswerText").textContent) {
+          $("runAnswer").classList.add("show");
+          $("runAnswerText").textContent = payload.response;
+        }
+      }
+
+      async function runStream(req, format) {
+        const body = { ...req };
+        delete body.streamFormat;
+        const controller = new AbortController();
+        state.controller = controller;
+        const started = performance.now();
+        let buffer = "";
+        let sawEnd = false;
+        const events = [];
+
+        function handle(name, data) {
+          events.push({ event: name, data });
+          appendEvent(name, data);
+          if (name === "end" || name === "error") sawEnd = true;
+        }
+
+        try {
+          const headers = authHeaders();
+          headers["Content-Type"] = "application/json";
+          headers.Accept = format === "ndjson" ? "application/x-ndjson" : "text/event-stream";
+          const response = await fetch(url("/v1/runs/stream?format=" + encodeURIComponent(format)), {
+            method: "POST",
+            headers,
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            const text = await response.text();
+            let data = text;
+            try { data = JSON.parse(text); } catch (_) {}
+            throw Object.assign(new Error("HTTP " + response.status + ": " + (data && data.error ? data.error.message : text)), { data, status: response.status });
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            if (format === "ndjson") {
+              const lines = buffer.split("\n");
+              buffer = lines.pop() || "";
+              for (const line of lines) {
+                if (!line.trim()) continue;
+                try {
+                  const frame = JSON.parse(line);
+                  handle(frame.event || "message", frame.payload !== undefined ? frame.payload : frame);
+                } catch (_) { /* partial line – keep waiting */ }
+              }
+            } else {
+              const frames = buffer.split("\n\n");
+              buffer = frames.pop() || "";
+              for (const frame of frames) {
+                if (!frame.trim() || frame.trim().startsWith(":")) continue;
+                let name = "message";
+                const dataLines = [];
+                for (const line of frame.split("\n")) {
+                  if (line.startsWith("event:")) name = line.slice(6).trim();
+                  else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+                }
+                const raw = dataLines.join("\n");
+                if (!raw) continue;
+                let data = raw;
+                try { data = JSON.parse(raw); } catch (_) {}
+                handle(name, data);
+              }
+            }
+          }
+          // flush any trailing frame
+          buffer = buffer.trim();
+          if (buffer) {
+            try {
+              const frame = JSON.parse(buffer);
+              if (format === "ndjson") handle(frame.event || "message", frame.payload !== undefined ? frame.payload : frame);
+            } catch (_) {}
+          }
+
+          const ms = Math.round(performance.now() - started);
+          const summary = { event_count: events.length, events };
+          state.lastRaw = setResult("runResult", "runStatus", summary, "HTTP " + response.status + (sawEnd ? " · stream closed" : " · stream ended"), ms, true);
+        } catch (err) {
+          if (err.name === "AbortError") {
+            appendEvent("stopped", { message: "Client disconnected; the server terminated the agy process group." });
+            setResult("runResult", "runStatus", { stopped_by_user: true, event_count: events.length }, "stopped", Math.round(performance.now() - started), false);
+          } else {
+            appendEvent("error", { message: err.message });
+            if (err.data) state.lastRaw = setResult("runResult", "runStatus", err.data, "HTTP " + (err.status || "error"), null, false);
+            else setResult("runResult", "runStatus", "⚠️ " + err.message, "failed", null, false);
+            $("runStatus").className = "result-status bad";
+          }
+        } finally {
+          state.controller = null;
+          runLoading(false);
+        }
+      }
+
+      $("stopBtn").addEventListener("click", () => {
+        if (state.controller) state.controller.abort();
+      });
+
+      // ---------- live terminal ----------
+      function wsUrl(path) {
+        const base = $("baseUrl").value.trim().replace(/\/+$/, "") || DEFAULT_BASE;
+        return (base + path).replace(/^http:/, "ws:").replace(/^https:/, "wss:");
+      }
+
+      function setTermLive(mode) {
+        const dot = $("termLive");
+        dot.classList.toggle("on", mode === "on");
+        dot.classList.toggle("off", mode === "off");
+      }
+
+      function setTermResult(data, label, ok = true) {
+        $("termStatus").textContent = label;
+        $("termStatus").className = "result-status " + (ok ? "ok" : "bad");
+        $("termResult").textContent = pretty(data);
+      }
+
+      function initTerminal() {
+        if (typeof window.Terminal === "undefined" || typeof window.FitAddon === "undefined") {
+          setTermResult("xterm.js did not load from ui/vendor/", "library error", false);
+          return;
+        }
+        const term = new window.Terminal({
+          cursorBlink: true,
+          fontSize: 13,
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+          scrollback: 5000,
+          theme: {
+            background: "#05080f",
+            foreground: "#c9d6f5",
+            cursor: "#7c8cff",
+            black: "#0a0f1d", red: "#ff6f7d", green: "#3ddc97", yellow: "#ffb454",
+            blue: "#7c8cff", magenta: "#ab8cff", cyan: "#5ad1e6", white: "#e8edf9",
+          },
+        });
+        const fit = new window.FitAddon.FitAddon();
+        term.loadAddon(fit);
+        term.open($("termHost"));
+        fit.fit();
+        state.terminal = term;
+        state.fitAddon = fit;
+
+        term.onData((data) => {
+          if (state.terminalWs && state.terminalWs.readyState === WebSocket.OPEN) {
+            state.terminalWs.send(data);
+          } else {
+            state.pendingKeys.push(data);
+          }
+        });
+
+        term.onResize(({ cols, rows }) => {
+          if (!state.terminalSession) return;
+          const key = cols + "x" + rows;
+          if (key === state.terminalSize) return;
+          state.terminalSize = key;
+          updateTermSize(cols, rows);
+        });
+
+        if (typeof ResizeObserver !== "undefined") {
+          new ResizeObserver(() => { try { fit.fit(); } catch (_) { /* hidden */ } }).observe($("termHost"));
+        }
+      }
+
+      async function updateTermSize(cols, rows) {
+        if (!state.terminalSession) return;
+        try {
+          const { data } = await request(
+            "/v1/terminal/" + encodeURIComponent(state.terminalSession) + "/resize",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ cols, rows }),
+            }
+          );
+          $("termCols").value = data.cols || cols;
+          $("termRows").value = data.rows || rows;
+        } catch (err) {
+          setTermResult({ error: err.message }, "resize failed", false);
+        }
+      }
+
+      async function refreshTerminalStatus() {
+        if (!state.terminalSession) return null;
+        const { data } = await request(
+          "/v1/terminal/sessions/" + encodeURIComponent(state.terminalSession)
+        );
+        $("termInfo").textContent =
+          "pid " + data.pid + " · " + data.state + " · in " + data.bytes_in +
+          "B / out " + data.bytes_out + "B";
+        $("termCols").value = data.cols;
+        $("termRows").value = data.rows;
+        return data;
+      }
+
+      function connectTerminal() {
+        if (!state.terminalSession || !state.terminal) return;
+        if (state.terminalWs) {
+          const old = state.terminalWs;
+          old.onclose = null;
+          try { old.close(); } catch (_) { /* already gone */ }
+        }
+        const token = $("token").value.trim();
+        const query = token ? "?token=" + encodeURIComponent(token) : "";
+        const path = "/v1/terminal/" + encodeURIComponent(state.terminalSession) + "/ws";
+        const ws = new WebSocket(wsUrl(path) + query);
+        state.terminalWs = ws;
+        setTermLive("connecting");
+
+        ws.onopen = () => {
+          if (state.terminalWs !== ws) return;
+          setTermLive("on");
+          $("termState").textContent = "connected · " + state.terminalSession;
+          $("termQuickSend").disabled = false;
+          for (const key of state.pendingKeys.splice(0)) ws.send(key);
+          state.terminal.focus();
+        };
+        ws.onmessage = (event) => {
+          if (state.terminal) state.terminal.write(event.data);
+        };
+        ws.onerror = () => setTermLive("off");
+        ws.onclose = (event) => {
+          if (state.terminalWs !== ws) return;
+          setTermLive("off");
+          $("termState").textContent = event.reason
+            ? "disconnected · " + event.reason
+            : "disconnected";
+          $("termQuickSend").disabled = true;
+          state.terminalWs = null;
+        };
+      }
+
+      async function startTerminal() {
+        const payload = {
+          cols: Number($("termCols").value) || 120,
+          rows: Number($("termRows").value) || 36,
+        };
+        for (const [id, key] of [["termWorkdir", "workdir"], ["termModel", "model"], ["termAgent", "agent"], ["termMode", "mode"]]) {
+          const value = $(id).value.trim();
+          if (value) payload[key] = value;
+        }
+        const btn = $("termStart");
+        btn.disabled = true;
+        try {
+          const { data } = await request("/v1/terminal/sessions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          state.terminalSession = data.session_id;
+          state.terminalSize = data.cols + "x" + data.rows;
+          state.pendingKeys = [];
+          if (state.terminal) state.terminal.clear();
+          $("termReconnect").disabled = false;
+          $("termRefresh").disabled = false;
+          $("termStop").disabled = false;
+          setTermResult(data, "terminal started", true);
+          connectTerminal();
+          await refreshTerminalStatus();
+        } catch (err) {
+          setTermResult({ error: err.message }, "start failed", false);
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function stopTerminal() {
+        if (!state.terminalSession) return;
+        const sid = state.terminalSession;
+        const btn = $("termStop");
+        btn.disabled = true;
+        try {
+          const { data } = await request("/v1/terminal/" + encodeURIComponent(sid), {
+            method: "DELETE",
+          });
+          state.terminalSession = null;
+          if (state.terminalWs) {
+            const ws = state.terminalWs;
+            ws.onclose = null;
+            try { ws.close(); } catch (_) { /* already gone */ }
+            state.terminalWs = null;
+          }
+          setTermLive("off");
+          $("termState").textContent = "stopped · " + sid;
+          $("termInfo").textContent = "";
+          $("termReconnect").disabled = true;
+          $("termRefresh").disabled = true;
+          $("termQuickSend").disabled = true;
+          if (state.terminal) state.terminal.write("\r\n[session stopped]\r\n");
+          setTermResult(data, "terminal stopped", true);
+        } catch (err) {
+          setTermResult({ error: err.message }, "stop failed", false);
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function sendTerminalLine() {
+        const input = $("termQuick");
+        const text = input.value;
+        if (!text) return;
+        input.value = "";
+        const data = text + "\r";
+        if (state.terminalWs && state.terminalWs.readyState === WebSocket.OPEN) {
+          state.terminalWs.send(data);
+          if (state.terminal) state.terminal.focus();
+          return;
+        }
+        if (!state.terminalSession) return;
+        try {
+          const { data: result } = await request(
+            "/v1/terminal/" + encodeURIComponent(state.terminalSession) + "/input",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ data }),
+            }
+          );
+          setTermResult(result, "input sent", true);
+        } catch (err) {
+          setTermResult({ error: err.message }, "input failed", false);
+        }
+      }
+
+      $("termStart").addEventListener("click", startTerminal);
+      $("termStop").addEventListener("click", stopTerminal);
+      $("termReconnect").addEventListener("click", connectTerminal);
+      $("termRefresh").addEventListener("click", async () => {
+        try {
+          const data = await refreshTerminalStatus();
+          setTermResult(data, "status", true);
+        } catch (err) {
+          setTermResult({ error: err.message }, "status failed", false);
+        }
+      });
+      $("termQuickSend").addEventListener("click", sendTerminalLine);
+      $("termQuick").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); sendTerminalLine(); }
+      });
+
+      // ---------- guide modal ----------
+      function openGuide() {
+        state.lastGuideFocus = document.activeElement;
+        $("guideModal").hidden = false;
+        document.body.style.overflow = "hidden";
+        $("guideScroll").scrollTop = 0;
+        $("closeGuide").focus();
+      }
+
+      function closeGuide() {
+        $("guideModal").hidden = true;
+        document.body.style.overflow = "";
+        if (state.lastGuideFocus) state.lastGuideFocus.focus();
+      }
+
+      $("openGuide").addEventListener("click", openGuide);
+      $("sideGuide").addEventListener("click", (e) => { e.preventDefault(); openGuide(); });
+      $("closeGuide").addEventListener("click", closeGuide);
+      $("guideModal").addEventListener("click", (e) => { if (e.target === $("guideModal")) closeGuide(); });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !$("guideModal").hidden) closeGuide();
+      });
+
+      document.querySelectorAll(".guide-toc a").forEach((link) => {
+        link.addEventListener("click", (e) => {
+          e.preventDefault();
+          const target = document.querySelector(link.getAttribute("href"));
+          if (target) $("guideScroll").scrollTo({ top: target.offsetTop - 8, behavior: "smooth" });
+        });
+      });
+
+      document.querySelectorAll("[data-goto]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          closeGuide();
+          const section = $(btn.dataset.goto);
+          if (section) section.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        if (btn.dataset.goto === "run") btn.addEventListener("click", () => {
+          setTimeout(() => {
+            const det = document.querySelector("details.advanced");
+            if (det) det.open = true;
+          }, 350);
+        });
+      });
+
+      // ---------- sidebar highlight ----------
+      const navLinks = Array.from(document.querySelectorAll('.nav a[href^="#"]:not(.guide-link)'));
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + entry.target.id));
+        });
+      }, { rootMargin: "-96px 0px -70% 0px" });
+      document.querySelectorAll("main section[id]").forEach((sec) => observer.observe(sec));
+
+      // ---------- boot ----------
+      initTerminal();
+      testConnection(true);
+    })();
+  </script>
+</body>
+</html>
