@@ -28,6 +28,9 @@ services:
       # write-temp-then-rename, and a file-level mount pins the inode, which
       # fails with "Device or resource busy".
       - agy_auth:/home/app/.gemini/antigravity-cli
+      # Claude Code login + state (CLAUDE_CONFIG_DIR=/home/app/.claude, so
+      # .claude.json lives here too). Model/effort are locked in the image.
+      - claude_auth:/home/app/.claude
       # The agent's working area. Swap for a named volume if you prefer.
       - ./workspace:/workspace
     healthcheck:
@@ -41,3 +44,5 @@ services:
 volumes:
   agy_auth:
     name: groot_agy_auth
+  claude_auth:
+    name: groot_claude_auth

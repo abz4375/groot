@@ -646,6 +646,8 @@
             <button type="button" class="active" data-mode="buffered">Buffered · wait for answer</button>
             <button type="button" data-mode="stream">Streaming · live events</button>
           </div>
+          <label class="hint">Backend <select id="backendSelect"><option value="agy">agy</option><option value="claude">claude</option></select></label>
+          <span class="hint" id="claudeLock" hidden>model <code>claude-haiku-5-5</code> · effort <code>low</code> (locked)</span>
           <span class="hint" id="modeHint">Calls <code>POST /v1/runs</code></span>
         </div>
 
@@ -1454,26 +1456,37 @@ docker compose up -d</span>
         else await runBuffered(req);
       });
 
+      function backendBase() { return $("backendSelect").value === "claude" ? "/v1/claude/runs" : "/v1/runs"; }
+      function forBackend(body) {
+        if ($("backendSelect").value !== "claude") return body;
+        const out = { prompt: body.prompt };
+        for (const k of ["workdir", "timeout_seconds", "add_dirs", "metadata"]) if (body[k] !== undefined) out[k] = body[k];
+        if (body.conversation_id) out.session_id = body.conversation_id;
+        if (body.continue_conversation) out.continue_conversation = true;
+        return out;
+      }
+      $("backendSelect").addEventListener("change", () => { $("claudeLock").hidden = $("backendSelect").value !== "claude"; });
+
       async function runBuffered(req) {
         const body = { ...req };
         delete body.streamFormat;
         try {
           const started = performance.now();
-          const r = await request("/v1/runs", {
+          const r = await request(backendBase(), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
+            body: JSON.stringify(forBackend(body)),
           });
           const ms = Math.round(performance.now() - started);
           state.lastRaw = setResult("runResult", "runStatus", r.data, "HTTP " + r.status, ms, true);
-          const answer = r.data && r.data.response;
+          const answer = r.data && (r.data.response || r.data.output);
           if (answer) {
             $("runAnswerText").textContent = answer;
             $("runAnswer").classList.add("show");
           }
-          if (r.data && r.data.conversation_id) {
+          if (r.data && (r.data.conversation_id || r.data.session_id)) {
             const conv = document.querySelector('[name="conversationId"]');
-            if (conv && !conv.value) conv.value = r.data.conversation_id;
+            if (conv && !conv.value) conv.value = r.data.conversation_id || r.data.session_id;
           }
         } catch (err) {
           if (err.data) state.lastRaw = setResult("runResult", "runStatus", err.data, "HTTP " + (err.status || "error"), err.ms, false);
@@ -1503,9 +1516,10 @@ docker compose up -d</span>
           $("runAnswer").classList.add("show");
           $("runAnswerText").textContent += payload.text_delta;
         }
-        if (name === "result" && payload && typeof payload.response === "string" && !$("runAnswerText").textContent) {
+        const final = payload && (typeof payload.response === "string" ? payload.response : payload.result);
+        if (name === "result" && typeof final === "string" && !$("runAnswerText").textContent) {
           $("runAnswer").classList.add("show");
-          $("runAnswerText").textContent = payload.response;
+          $("runAnswerText").textContent = final;
         }
       }
 
@@ -1529,10 +1543,10 @@ docker compose up -d</span>
           const headers = authHeaders();
           headers["Content-Type"] = "application/json";
           headers.Accept = format === "ndjson" ? "application/x-ndjson" : "text/event-stream";
-          const response = await fetch(url("/v1/runs/stream?format=" + encodeURIComponent(format)), {
+          const response = await fetch(url(backendBase() + "/stream?format=" + encodeURIComponent(format)), {
             method: "POST",
             headers,
-            body: JSON.stringify(body),
+            body: JSON.stringify(forBackend(body)),
             signal: controller.signal,
           });
           if (!response.ok) {

@@ -22,6 +22,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import __version__, agy
+from .claude_routes import router as claude_router
 from .config import get_settings
 from .errors import ApiError, error_body
 from .login import login_manager
@@ -174,6 +175,7 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(router)
+    app.include_router(claude_router)
 
     # Self-contained dummy console (static HTML/CSS/JS, no build step).
     ui_dir = Path(__file__).resolve().parent.parent / "ui"

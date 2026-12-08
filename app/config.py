@@ -24,6 +24,14 @@ def _default_agy_home() -> Path:
     return Path(home) / ".gemini" / "antigravity-cli"
 
 
+def _default_claude_home() -> Path:
+    """Where Claude Code keeps its login (``.credentials.json``) and settings."""
+    if os.environ.get("CLAUDE_CONFIG_DIR"):
+        return Path(os.environ["CLAUDE_CONFIG_DIR"])
+    home = os.environ.get("HOME") or str(Path.home())
+    return Path(home) / ".claude"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -38,6 +46,15 @@ class Settings(BaseSettings):
     agy_token_filename: str = "antigravity-oauth-token"
     #: Extra environment variables handed to every agy process (JSON object).
     agy_env: dict[str, str] = Field(default_factory=dict)
+
+    # --- Claude Code CLI (second backend) ----------------------------------
+    # The model and effort are pinned in ``app/claude.py`` and are deliberately
+    # NOT configurable here.
+    claude_bin: str = "claude"
+    claude_home: Path = Field(default_factory=_default_claude_home)
+    #: Extra environment variables for every claude process (JSON object).
+    #: The pinned model/effort variables always win over these.
+    claude_env: dict[str, str] = Field(default_factory=dict)
 
     # --- HTTP API --------------------------------------------------------
     api_bearer_token: str = ""

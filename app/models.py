@@ -272,3 +272,118 @@ class InfoResponse(BaseModel):
     auth_required: bool
     authenticated: bool
     keyring_expected: bool
+
+
+# ---------------------------------------------------------------------------
+# Claude Code backend
+# ---------------------------------------------------------------------------
+
+#: Mirrors ``app.claude`` (kept literal here to avoid a circular import).
+_CLAUDE_MODEL = "claude-haiku-5-5"
+_CLAUDE_EFFORT = "low"
+
+
+class ClaudeRunRequest(BaseModel):
+    """A single headless ``claude -p`` invocation. Model and effort are pinned."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    prompt: str = Field(min_length=1, description="Prompt written to `claude -p` on stdin.")
+    model: str | None = Field(
+        default=None,
+        validate_default=True,
+        description=f"Optional; only `{_CLAUDE_MODEL}` is accepted. Any other value is rejected (422).",
+    )
+    effort: str | None = Field(
+        default=None,
+        validate_default=True,
+        description=f"Optional; only `{_CLAUDE_EFFORT}` is accepted. Any other value is rejected (422).",
+    )
+    session_id: str | None = Field(
+        default=None,
+        description="Resume a session (`--resume`). Exclusive with `continue_conversation`.",
+    )
+    continue_conversation: bool = Field(default=False, description="Continue the latest session (`--continue`).")
+    max_turns: int | None = Field(default=None, ge=1, le=200, description="`--max-turns`.")
+    workdir: str | None = Field(default=None, description="Must stay inside `WORKSPACE_ROOT`.")
+    add_dirs: list[str] = Field(default_factory=list, description="Extra dirs (`--add-dir`) inside the workspace.")
+    timeout_seconds: int | None = Field(default=None, ge=1, description="Wall-clock budget.")
+    metadata: dict[str, Any] | None = Field(default=None, description="Echoed back; not passed to claude.")
+
+    @field_validator("model")
+    @classmethod
+    def _pinned_model(cls, value: str | None) -> str | None:
+        if value is None or value.strip() == _CLAUDE_MODEL:
+            return _CLAUDE_MODEL
+        raise ValueError(f"the claude backend only runs model '{_CLAUDE_MODEL}'; got '{value}'")
+
+    @field_validator("effort")
+    @classmethod
+    def _pinned_effort(cls, value: str | None) -> str | None:
+        if value is None or value.strip().lower() == _CLAUDE_EFFORT:
+            return _CLAUDE_EFFORT
+        raise ValueError(f"the claude backend only runs effort '{_CLAUDE_EFFORT}'; got '{value}'")
+
+    @field_validator("session_id")
+    @classmethod
+    def _clean_session(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if value.startswith("-") or not all(ch.isalnum() or ch in "-_" for ch in value):
+            raise ValueError("session_id must be alphanumeric (dashes/underscores allowed)")
+        return value
+
+    @model_validator(mode="after")
+    def _exclusive_session(self) -> ClaudeRunRequest:
+        if self.session_id and self.continue_conversation:
+            raise ValueError("session_id and continue_conversation are mutually exclusive")
+        return self
+
+
+class ClaudeRunResult(BaseModel):
+    run_id: str
+    backend: str = "claude"
+    model: str
+    effort: str
+    ok: bool
+    status: str
+    exit_code: int
+    output: str = ""
+    response: str | None = None
+    subtype: str | None = None
+    session_id: str | None = None
+    is_error: bool = False
+    total_cost_usd: float | None = None
+    usage: dict[str, Any] | None = None
+    num_turns: int | None = None
+    duration_seconds: float
+    claude_duration_ms: float | None = None
+    stderr: str | None = None
+    metadata: dict[str, Any] | None = None
+
+
+class ClaudeInfoResponse(BaseModel):
+    backend: str = "claude"
+    model: str
+    effort: str
+    version: str | None = None
+    bin: str
+    installed: bool
+
+
+class ClaudeAuthStatus(BaseModel):
+    backend: str = "claude"
+    model: str
+    effort: str
+    authenticated: bool
+    source: str | None = None
+    api_key_present: bool
+    oauth_token_present: bool
+    credentials_path: str
+    credentials_present: bool
+    claude_home: str
+    claude_home_exists: bool
+    hint: str | None = None

@@ -24,3 +24,5 @@ agy_auth/
 Thumbs.db
 .idea/
 .vscode/
+vendor/agy/*
+!vendor/agy/.gitkeep

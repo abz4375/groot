@@ -402,6 +402,38 @@ docker-compose.yml      volume wiring + healthcheck
 
 ---
 
+## Claude Code backend
+
+A second backend runs the Claude Code CLI (`claude -p`) side by side with agy.
+
+**Pinned policy.** It only ever runs model `claude-haiku-5-5` at effort `low`. These are constants in
+`app/claude.py`, not settings: every call passes `--model claude-haiku-5-5 --effort low`, and the child
+env pins `ANTHROPIC_MODEL`, `ANTHROPIC_SMALL_FAST_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL`,
+`ANTHROPIC_DEFAULT_{HAIKU,SONNET,OPUS}_MODEL` (all `claude-haiku-5-5`), `CLAUDE_CODE_EFFORT_LEVEL=low`
+and `DISABLE_AUTOUPDATER=1`, overriding anything inherited or set in `CLAUDE_ENV`. A request `model`/`effort`
+other than the pinned values is rejected with 422. Runs always use `--dangerously-skip-permissions`
+(the container runs as an unprivileged user; claude refuses that flag as root). The prompt goes in on stdin,
+and requests cannot pass extra CLI arguments.
+
+**Auth** (any one): `docker compose exec -it api claude` then `/login` (persisted in `$CLAUDE_CONFIG_DIR`,
+default `~/.claude`), or `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` in `.env`.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /v1/claude/runs` | Buffered run. Returns `output` (raw stdout), `stderr`, `exit_code`, `response`, `session_id`, `total_cost_usd`, `usage`, plus `backend`/`model`/`effort` |
+| `POST /v1/claude/runs/stream?format=sse\|ndjson` | Streams `stream-json` events (`system`, `assistant`, `user`, `result`) between `run` and `end` |
+| `GET /v1/claude/info` | `{model, effort, version, bin}` |
+| `GET /v1/claude/auth/status` | Whether an API key, OAuth token or `.credentials.json` is present (no secrets returned) |
+
+Request fields: `prompt`, `session_id` (`--resume`), `continue_conversation`, `max_turns`, `workdir`,
+`add_dirs`, `timeout_seconds`, `metadata`. Both backends share `MAX_CONCURRENCY`.
+
+```bash
+curl -s -X POST localhost:8000/v1/claude/runs -H "Authorization: Bearer $API_BEARER_TOKEN"   -H 'Content-Type: application/json' -d '{"prompt":"Summarise README.md in one line"}'
+```
+
+---
+
 ## 7. Troubleshooting
 
 | Symptom | Cause / fix |
