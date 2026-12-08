@@ -27,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import logging
 import os
 import re
 import secrets
@@ -37,6 +38,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger("groot.agy_sessions")
 
 from . import agy
 from .config import Settings
@@ -220,6 +223,12 @@ class SessionStore:
                 break
         reply = result.get("response")
         if not result.get("ok") or not isinstance(reply, str) or not reply.strip():
+            # Diagnostics only: agy's own error/stderr, never the prompt or credentials.
+            logger.warning(
+                "agy chat failed: model=%s exit=%s status=%s error=%r stderr=%r",
+                session.model, result.get("exit_code"), result.get("status"),
+                str(result.get("error") or "")[:300], str(result.get("stderr") or "")[-600:],
+            )
             raise ApiError(503, "agy_run_failed", "agy failed to produce a reply.",
                            {"exit_code": result.get("exit_code")})
         return reply, session.model
