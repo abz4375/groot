@@ -128,7 +128,7 @@ COPY pyproject.toml ./
 RUN mkdir -p /workspace /home/app/.gemini/antigravity-cli /home/app/.claude \
     && chown -R app:app /home/app /workspace
 
-USER app
+COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 EXPOSE 8000
 
@@ -136,5 +136,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8000/healthz || exit 1
 
 # tini reaps the agy/claude process groups when the container is stopped
-ENTRYPOINT ["/usr/bin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
