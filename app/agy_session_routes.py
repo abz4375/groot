@@ -47,8 +47,8 @@ async def agy_chat(payload: AgyChatRequest, request: Request, settings: Settings
     sem = await acquire_fast(request, settings)
     started = time.monotonic()
     try:
-        text = await store.chat(session, persona, payload.prompt)
+        text, model = await store.chat(session, persona, payload.prompt)
     finally:
         sem.release()
-    return {"ok": True, "text": text, "backend": "agy", "command": payload.command,
+    return {"ok": True, "text": text, "backend": "agy", "model": model, "command": payload.command,
             "duration_ms": int((time.monotonic() - started) * 1000)}
