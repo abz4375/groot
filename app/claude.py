@@ -544,3 +544,82 @@ async def probe_version(settings: Settings, *, refresh: bool = False) -> str | N
 def clear_caches() -> None:
     global _version_cache
     _version_cache = None
+
+
+# ---------------------------------------------------------------------------
+# safe, tool-less chat (untrusted public input)
+# ---------------------------------------------------------------------------
+
+#: Hard server-side timeout for /v1/claude/chat.
+CHAT_TIMEOUT_SECONDS = 45
+
+
+def chat_argv(settings: Settings, system: str) -> list[str]:
+    """argv for a tool-less, single-turn completion. Never skips permissions."""
+    return [
+        settings.claude_bin,
+        "-p",
+        "--output-format",
+        "json",
+        "--model",
+        CLAUDE_MODEL,
+        "--effort",
+        CLAUDE_EFFORT,
+        "--max-turns",
+        "1",
+        "--tools",
+        "",  # no built-in tools at all
+        "--strict-mcp-config",  # no MCP servers (none passed via --mcp-config)
+        "--setting-sources",
+        "",  # no user/project/local settings
+        "--system-prompt",
+        system,  # replaces the default system prompt; an argv element, no shell
+    ]
+
+
+async def run_chat(system: str, prompt: str, settings: Settings) -> dict[str, Any]:
+    """Run a sandboxed chat completion in an empty temp dir; returns the contract body."""
+    import tempfile
+
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="claude-chat-") as tmp:
+        proc = await _spawn(chat_argv(settings, system), Path(tmp), settings, stdin=True)
+        out_chunks: list[str] = []
+        err_chunks: list[str] = []
+        try:
+            assert proc.stdin is not None
+            with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                proc.stdin.write(prompt.encode("utf-8"))
+                await proc.stdin.drain()
+            with contextlib.suppress(Exception):
+                proc.stdin.close()
+            out_task = asyncio.create_task(_collect(proc.stdout, out_chunks, settings.max_stdout_bytes))
+            err_task = asyncio.create_task(_collect(proc.stderr, err_chunks, settings.max_stderr_bytes))
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=CHAT_TIMEOUT_SECONDS)
+            except TimeoutError as exc:
+                raise ApiError(504, "claude_timeout", "claude did not answer in time.",
+                               {"timeout_seconds": CHAT_TIMEOUT_SECONDS}) from exc
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(asyncio.gather(out_task, err_task, return_exceptions=True), timeout=5)
+        finally:
+            if proc.returncode is None:
+                await _terminate(proc)
+
+    stdout, stderr = "".join(out_chunks), "".join(err_chunks)
+    envelope = _parse_json_payload(strip_ansi(stdout)) or {}
+    text = envelope.get("result")
+    failed = proc.returncode != 0 or bool(envelope.get("is_error")) or not isinstance(text, str)
+    if failed:
+        if looks_unauthenticated(f"{stderr}\n{text or ''}"):
+            raise ApiError(503, "claude_not_authenticated", "claude has no usable credentials.")
+        raise ApiError(503, "claude_run_failed", "claude failed to produce a reply.",
+                       {"exit_code": proc.returncode, "subtype": envelope.get("subtype")})
+    cost = envelope.get("total_cost_usd")
+    return {
+        "ok": True,
+        "text": text,
+        "model": CLAUDE_MODEL,
+        "duration_ms": int((time.monotonic() - started) * 1000),
+        "cost_usd": float(cost) if isinstance(cost, (int, float)) else None,
+    }

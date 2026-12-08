@@ -153,3 +153,35 @@ def test_info_and_auth(client: TestClient, fake_claude: Path, monkeypatch, tmp_p
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "t")
     assert client.get("/v1/claude/auth/status").json()["authenticated"] is True
     assert os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") == "t"
+
+
+_CHAT = {"system": "You are terse.", "prompt": "hello"}
+
+
+def test_chat_route_is_toolless(client: TestClient, fake_claude: Path) -> None:
+    response = client.post("/v1/claude/chat", json=_CHAT)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is True and body["text"] == "echo:hello" and body["model"] == "claude-haiku-5-5"
+    assert isinstance(body["duration_ms"], int) and body["cost_usd"] == 0.001
+    argv = json.loads(fake_claude.read_text())["argv"]
+    assert "--dangerously-skip-permissions" not in argv
+    assert argv[argv.index("--tools") + 1] == ""
+    assert argv[argv.index("--max-turns") + 1] == "1"
+    assert argv[argv.index("--system-prompt") + 1] == "You are terse."
+    assert argv[argv.index("--model") + 1] == "claude-haiku-5-5"
+    assert argv[argv.index("--effort") + 1] == "low"
+    assert "--strict-mcp-config" in argv
+
+
+def test_chat_rejects_extra_fields(client: TestClient) -> None:
+    assert client.post("/v1/claude/chat", json={**_CHAT, "model": "x"}).status_code == 422
+    assert client.post("/v1/claude/chat", json={"system": "", "prompt": "hi"}).status_code == 422
+
+
+def test_chat_busy_returns_429(client: TestClient, fake_claude: Path) -> None:
+    import asyncio
+
+    client.app.state.sem = asyncio.Semaphore(0)
+    response = client.post("/v1/claude/chat", json=_CHAT)
+    assert response.status_code == 429

@@ -17,8 +17,8 @@ from .auth import require_token
 from .claude import ClaudeRun
 from .config import Settings, get_settings
 from .errors import ApiError
-from .models import ClaudeAuthStatus, ClaudeInfoResponse, ClaudeRunRequest, ClaudeRunResult, StreamFormat
-from .routes import _acquire_slot, _encode, _resolve_timeout, _semaphore, _validate_prompt
+from .models import ClaudeAuthStatus, ClaudeChatRequest, ClaudeChatResponse, ClaudeInfoResponse, ClaudeRunRequest, ClaudeRunResult, StreamFormat
+from .routes import _acquire_slot, _busy, _encode, _resolve_timeout, _semaphore, _validate_prompt
 from .workspace import resolve_add_dirs, resolve_workdir
 
 logger = logging.getLogger("groot.claude_routes")
@@ -140,3 +140,29 @@ async def stream_claude_run(
     except BaseException:
         sem.release()
         raise
+
+
+@router.post(
+    "/chat",
+    response_model=ClaudeChatResponse,
+    dependencies=[Depends(require_token)],
+    summary="Tool-less single-turn chat for untrusted input (claude-haiku-5-5, effort low)",
+)
+async def claude_chat(
+    payload: ClaudeChatRequest,
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> ClaudeChatResponse:
+    sem = _semaphore(request)
+    if sem.locked():  # fail fast: never queue more than ~1s
+        try:
+            await asyncio.wait_for(sem.acquire(), timeout=max(0.01, min(settings.queue_wait_seconds, 1.0)))
+        except TimeoutError as exc:
+            raise _busy(settings) from exc
+    else:
+        await sem.acquire()
+    try:
+        result = await claude.run_chat(payload.system, payload.prompt, settings)
+    finally:
+        sem.release()
+    return ClaudeChatResponse(**result)

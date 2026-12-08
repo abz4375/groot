@@ -387,3 +387,20 @@ class ClaudeAuthStatus(BaseModel):
     claude_home: str
     claude_home_exists: bool
     hint: str | None = None
+
+
+class ClaudeChatRequest(BaseModel):
+    """Tool-less chat for untrusted input. Model and effort are pinned server-side."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    system: str = Field(min_length=1, max_length=20000)
+    prompt: str = Field(min_length=1, max_length=20000)
+
+
+class ClaudeChatResponse(BaseModel):
+    ok: bool = True
+    text: str
+    model: str
+    duration_ms: int
+    cost_usd: float | None = None
