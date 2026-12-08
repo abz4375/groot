@@ -43,6 +43,19 @@ def _build_run(payload: ClaudeRunRequest, settings: Settings, *, stream: bool) -
     )
 
 
+async def acquire_fast(request: Request, settings: Settings) -> asyncio.Semaphore:
+    """Take a worker slot, failing fast (429) instead of queueing more than ~1s."""
+    sem = _semaphore(request)
+    if sem.locked():
+        try:
+            await asyncio.wait_for(sem.acquire(), timeout=max(0.01, min(settings.queue_wait_seconds, 1.0)))
+        except TimeoutError as exc:
+            raise _busy(settings) from exc
+    else:
+        await sem.acquire()
+    return sem
+
+
 @router.get("/info", response_model=ClaudeInfoResponse, dependencies=[Depends(require_token)])
 async def claude_info(settings: Settings = Depends(get_settings)) -> ClaudeInfoResponse:
     installed, _ = claude.dependency_status(settings)
@@ -153,14 +166,7 @@ async def claude_chat(
     request: Request,
     settings: Settings = Depends(get_settings),
 ) -> ClaudeChatResponse:
-    sem = _semaphore(request)
-    if sem.locked():  # fail fast: never queue more than ~1s
-        try:
-            await asyncio.wait_for(sem.acquire(), timeout=max(0.01, min(settings.queue_wait_seconds, 1.0)))
-        except TimeoutError as exc:
-            raise _busy(settings) from exc
-    else:
-        await sem.acquire()
+    sem = await acquire_fast(request, settings)
     try:
         system = payload.system if payload.command is None else claude.load_command(payload.command, settings)
         result = await claude.run_chat(system, payload.prompt, settings)

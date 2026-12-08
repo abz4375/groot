@@ -42,6 +42,8 @@ class Settings(BaseSettings):
 
     # --- agy CLI ---------------------------------------------------------
     agy_bin: str = "agy"
+    agy_max_sessions: int = 20
+    agy_sessions_root: Path = Path("/tmp/agy-sessions")
     agy_home: Path = Field(default_factory=_default_agy_home)
     agy_token_filename: str = "antigravity-oauth-token"
     #: Extra environment variables handed to every agy process (JSON object).

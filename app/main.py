@@ -22,6 +22,8 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import __version__, agy
+from .agy_session_routes import router as agy_session_router
+from .agy_sessions import reaper_loop, store as agy_session_store
 from .claude_routes import router as claude_router
 from .config import get_settings
 from .errors import ApiError, error_body
@@ -110,8 +112,11 @@ async def lifespan(app: FastAPI):
     if not auth.authenticated:
         logger.warning("agy is not logged in: run `docker compose exec -it api agy` once")
 
+    reaper = asyncio.create_task(reaper_loop())
     yield
 
+    reaper.cancel()
+    await agy_session_store.shutdown()
     await terminal_manager.shutdown()
     await login_manager.shutdown()
     logger.info("groot-agy-api stopping")
@@ -176,6 +181,7 @@ def create_app() -> FastAPI:
 
     app.include_router(router)
     app.include_router(claude_router)
+    app.include_router(agy_session_router)
 
     # Self-contained dummy console (static HTML/CSS/JS, no build step).
     ui_dir = Path(__file__).resolve().parent.parent / "ui"

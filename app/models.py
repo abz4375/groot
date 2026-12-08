@@ -412,3 +412,17 @@ class ClaudeChatResponse(BaseModel):
     duration_ms: int
     cost_usd: float | None = None
     command: str | None = None
+
+
+class AgySessionComplete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(max_length=2048)
+
+
+class AgyChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(min_length=1, max_length=128)
+    command: str = Field(pattern=r"^[a-z0-9-]{1,64}$")
+    prompt: str = Field(min_length=1, max_length=20000)

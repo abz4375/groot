@@ -71,6 +71,8 @@ class AgyRun:
     skip_permissions: bool = False
     timeout_seconds: int = 900
     add_dirs: tuple[str, ...] = field(default_factory=tuple)
+    #: Fixed, server-chosen flags (never caller input), e.g. isolation flags.
+    extra_flags: tuple[str, ...] = field(default_factory=tuple)
 
     def to_argv(self, settings: Settings) -> list[str]:
         argv: list[str] = [
@@ -98,6 +100,7 @@ class AgyRun:
             argv += ["--print-timeout", f"{self.timeout_seconds}s"]
         for extra in self.add_dirs:
             argv += ["--add-dir", extra]
+        argv += list(self.extra_flags)
         return argv
 
 
