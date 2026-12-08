@@ -577,6 +577,22 @@ def chat_argv(settings: Settings, system: str) -> list[str]:
     ]
 
 
+def load_command(name: str, settings: Settings) -> str:
+    """Body of <commands_dir>/<name>.md, frontmatter stripped, $ARGUMENTS blanked."""
+    import re
+
+    if not re.fullmatch(r"[a-z0-9-]{1,64}", name):
+        raise ApiError(422, "invalid_command", "Invalid command name.")
+    path = Path(settings.claude_commands_dir) / f"{name}.md"
+    if not path.is_file():
+        raise ApiError(404, "unknown_command", f"No such command: {name}.")
+    text = path.read_text(encoding="utf-8")
+    match = re.match(r"\A---\r?\n.*?\r?\n---\r?\n?", text, re.S)
+    if match:
+        text = text[match.end():]
+    return text.replace("$ARGUMENTS", "").strip()
+
+
 async def run_chat(system: str, prompt: str, settings: Settings) -> dict[str, Any]:
     """Run a sandboxed chat completion in an empty temp dir; returns the contract body."""
     import tempfile

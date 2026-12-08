@@ -121,6 +121,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY ui ./ui
+COPY .claude/commands ./.claude/commands
 COPY pyproject.toml ./
 
 # Create the credential directories *in the image* and own them as `app`, so

@@ -16,3 +16,4 @@ workspace
 !.env.example
 *.md
 !README.md
+!.claude/commands/*.md

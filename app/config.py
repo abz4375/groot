@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     # The model and effort are pinned in ``app/claude.py`` and are deliberately
     # NOT configurable here.
     claude_bin: str = "claude"
+    claude_commands_dir: Path = Path("/srv/.claude/commands")
     claude_home: Path = Field(default_factory=_default_claude_home)
     #: Extra environment variables for every claude process (JSON object).
     #: The pinned model/effort variables always win over these.

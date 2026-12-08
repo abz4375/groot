@@ -162,7 +162,16 @@ async def claude_chat(
     else:
         await sem.acquire()
     try:
-        result = await claude.run_chat(payload.system, payload.prompt, settings)
+        system = payload.system if payload.command is None else claude.load_command(payload.command, settings)
+        result = await claude.run_chat(system, payload.prompt, settings)
     finally:
         sem.release()
-    return ClaudeChatResponse(**result)
+    return ClaudeChatResponse(**result, command=payload.command)
+
+
+@router.get("/commands/{name}", dependencies=[Depends(require_token)], summary="Fetch a persona command body")
+async def get_claude_command(name: str, settings: Settings = Depends(get_settings)) -> dict[str, str]:
+    import hashlib
+
+    body = claude.load_command(name, settings)
+    return {"name": name, "prompt": body, "sha256": hashlib.sha256(body.encode("utf-8")).hexdigest()}

@@ -394,8 +394,15 @@ class ClaudeChatRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    system: str = Field(min_length=1, max_length=20000)
+    system: str | None = Field(default=None, min_length=1, max_length=20000)
+    command: str | None = Field(default=None, pattern=r"^[a-z0-9-]{1,64}$")
     prompt: str = Field(min_length=1, max_length=20000)
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "ClaudeChatRequest":
+        if (self.system is None) == (self.command is None):
+            raise ValueError("exactly one of 'system' or 'command' is required")
+        return self
 
 
 class ClaudeChatResponse(BaseModel):
@@ -404,3 +411,4 @@ class ClaudeChatResponse(BaseModel):
     model: str
     duration_ms: int
     cost_usd: float | None = None
+    command: str | None = None

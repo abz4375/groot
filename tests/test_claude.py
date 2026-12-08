@@ -185,3 +185,51 @@ def test_chat_busy_returns_429(client: TestClient, fake_claude: Path) -> None:
     client.app.state.sem = asyncio.Semaphore(0)
     response = client.post("/v1/claude/chat", json=_CHAT)
     assert response.status_code == 429
+
+
+@pytest.fixture()
+def commands_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: Path) -> Path:
+    from app.config import get_settings
+
+    cdir = tmp_path / "commands"
+    cdir.mkdir()
+    (cdir / "groot.md").write_text('---\ndescription: "x"\n---\nyou are groot.$ARGUMENTS be calm.\n', encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_COMMANDS_DIR", str(cdir))
+    get_settings.cache_clear()
+    return cdir
+
+
+def test_chat_command_happy_path(client: TestClient, commands_dir: Path, fake_claude: Path) -> None:
+    response = client.post("/v1/claude/chat", json={"command": "groot", "prompt": "who are you?"})
+    assert response.status_code == 200, response.text
+    assert response.json()["command"] == "groot"
+    argv = json.loads(fake_claude.read_text())["argv"]
+    assert argv[argv.index("--system-prompt") + 1] == "you are groot. be calm."
+    assert argv[argv.index("--tools") + 1] == "" and "--dangerously-skip-permissions" not in argv
+
+
+def test_chat_unknown_command_404(client: TestClient, commands_dir: Path) -> None:
+    response = client.post("/v1/claude/chat", json={"command": "nope", "prompt": "hi"})
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "unknown_command"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"command": "../x", "prompt": "hi"},
+        {"command": "groot", "system": "s", "prompt": "hi"},
+        {"prompt": "hi"},
+    ],
+)
+def test_chat_command_validation_422(client: TestClient, commands_dir: Path, body: dict) -> None:
+    assert client.post("/v1/claude/chat", json=body).status_code == 422
+
+
+def test_get_command(client: TestClient, commands_dir: Path) -> None:
+    import hashlib
+
+    body = client.get("/v1/claude/commands/groot").json()
+    assert body["name"] == "groot" and body["prompt"] == "you are groot. be calm."
+    assert body["sha256"] == hashlib.sha256(body["prompt"].encode()).hexdigest()
+    assert client.get("/v1/claude/commands/nope").status_code == 404
