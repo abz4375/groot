@@ -41,14 +41,31 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, client: TestClient):
     monkeypatch.setattr(LoginManager, "complete", fake_complete)
 
     calls: list[dict] = []
+    state = {"listing": """Model                 Label
+gemini-3-flash        Flash
+gemini-2.5-flash-lite  Lite
+claude-x  y
+""",
+             "reject": set()}
+
+    async def fake_simple(args, settings, timeout=45.0):
+        assert args == ["models"]
+        if state["listing"] is None:
+            raise agy_sessions.ApiError(504, "agy_timeout", "t")
+        return 0, state["listing"], ""
 
     async def fake_run(run, settings, metadata=None):
-        calls.append({"argv": run.to_argv(settings), "home": settings.agy_env["HOME"], "cwd": run.workdir})
+        argv = run.to_argv(settings)
+        calls.append({"argv": argv, "home": settings.agy_env["HOME"], "cwd": run.workdir})
+        if run.model in state["reject"]:
+            return {"ok": False, "response": "", "error": f"model {run.model} not found", "exit_code": 1}
         return {"ok": True, "response": "hi from agy", "exit_code": 0}
+
+    monkeypatch.setattr(agy, "_run_simple", fake_simple)
 
     monkeypatch.setattr(agy, "run_buffered", fake_run)
     agy_sessions.store._sessions.clear()
-    yield types.SimpleNamespace(clock=clock, calls=calls, client=client)
+    yield types.SimpleNamespace(clock=clock, calls=calls, client=client, state=state)
     agy_sessions.store._sessions.clear()
     get_settings.cache_clear()
 
@@ -112,3 +129,48 @@ def test_unknown_paths(env) -> None:
     r = c.post("/v1/agy/chat", json={"session_id": sid, "command": "nope", "prompt": "x"})
     assert r.status_code == 404 and r.json()["error"]["code"] == "unknown_command"
     assert c.post("/v1/agy/chat", json={"session_id": sid, "command": "groot", "prompt": "x", "x": 1}).status_code == 422
+
+
+def _argv_model(argv: list[str]) -> str:
+    assert argv[argv.index("--effort") + 1] == "low"
+    return argv[argv.index("--model") + 1]
+
+
+def test_picks_cheapest_listed_model(env) -> None:
+    c = env.client
+    sid = _login(c)
+    assert c.get(f"/v1/agy/sessions/{sid}").json()["model"] == "gemini-2.5-flash-lite"
+    r = c.post("/v1/agy/chat", json={"session_id": sid, "command": "groot", "prompt": "x"})
+    assert r.json()["model"] == "gemini-2.5-flash-lite"
+    assert _argv_model(env.calls[-1]["argv"]) == "gemini-2.5-flash-lite"
+
+
+def test_listing_failure_falls_back_through_preferences(env) -> None:
+    env.state["listing"] = None
+    env.state["reject"] = {"gemini-3.5-flash-lite", "gemini-3.1-flash-lite"}
+    c = env.client
+    sid = _login(c)
+    r = c.post("/v1/agy/chat", json={"session_id": sid, "command": "groot", "prompt": "x"})
+    assert r.status_code == 200 and r.json()["model"] == "gemini-2.5-flash-lite"
+    models = [_argv_model(call["argv"]) for call in env.calls]
+    assert models == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
+
+
+def test_all_preferences_rejected_never_runs_without_model(env) -> None:
+    env.state["reject"] = set(agy_sessions.AGY_CHAT_MODEL_PREFERENCE)
+    env.state["listing"] = "nothing here"
+    c = env.client
+    sid = _login(c)
+    r = c.post("/v1/agy/chat", json={"session_id": sid, "command": "groot", "prompt": "x"})
+    assert r.status_code == 503
+    models = [_argv_model(call["argv"]) for call in env.calls]
+    assert models == list(agy_sessions.AGY_CHAT_MODEL_PREFERENCE)
+
+
+def test_parse_model_ids() -> None:
+    out = """| id | name |
+| gemini-3-flash | F |
+* gemini-3.1-flash-lite (default)
+"""
+    assert agy_sessions.parse_model_ids(out) == {"gemini-3-flash", "gemini-3.1-flash-lite"}
+    assert agy_sessions.pick_model({"gemini-3-flash", "gpt-x"}) == "gemini-3-flash"
